@@ -19,6 +19,7 @@ import { collection, getDocs, query, where, Timestamp } from 'firebase/firestore
 import { FlujogramaTimeline } from '../components/FlujogramaTimeline';
 import { PoliticaCriticidadBanner } from '../components/vacantes/PoliticaCriticidadBanner';
 import { BitacoraReprocesos } from '../components/vacantes/BitacoraReprocesos';
+import { AvisoSuspendida } from '../components/vacantes/AvisoSuspendida';
 import { SelectorAnalista } from '../components/vacantes/SelectorAnalista';
 import { Button, Card, Pill, type PillTono } from '../components/brand';
 import { useAuth } from '../hooks/useAuth';
@@ -378,6 +379,9 @@ export default function VacanteDetallePage() {
           })()}
         </div>
       </div>
+
+      {/* ─── Suspendida (reloj del líder o manual): aviso + Reactivar (reu 23-nov) ─── */}
+      <AvisoSuspendida vacante={vac} />
 
       {/* ─── Devuelta por GH (reu 08-oct): sigue viva con su consecutivo ─── */}
       {vac.estado === 'devuelta' && (
