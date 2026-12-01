@@ -19,9 +19,11 @@ import {
   type CamposSolicitud,
 } from '../../utils/solicitudOficial';
 import { VisorSolicitudOficial } from '../../components/vacantes/VisorSolicitudOficial';
+import { VIDA_F01_CODIGO, VIDA_F01_OBJETIVO, VIDA_F01_VERSION } from '../../utils/formatoVidaF01';
 
 /**
- * SolicitudIntegrantePage · controles brand + hoja oficial VIDA-F-01 v08.
+ * SolicitudIntegrantePage · controles brand + hoja oficial VIDA-F-01 (versión en
+ * utils/formatoVidaF01).
  *
  * Auto-llena desde la vacante lo que ya se captura (paso 1) y deja completar los
  * campos que el formato pide y la vacante no guarda. Exporta a PDF / imprime.
@@ -204,8 +206,8 @@ export default function SolicitudIntegrantePage() {
             </h1>
             <p className="mt-3 text-[14px] text-text-muted leading-[1.55] max-w-xl">
               {soloLectura
-                ? 'Formato oficial VIDA-F-01 v08, tal como lo diligenció el equipo de Atracción. Solo consulta; puedes descargarlo en PDF.'
-                : 'Formato oficial VIDA-F-01 v08. Lo de la vacante sale solo; completa los campos que falten (condiciones, reporte, rodamiento…), guarda y exporta a PDF.'}
+                ? `Formato oficial ${VIDA_F01_CODIGO} v${VIDA_F01_VERSION}, tal como lo diligenció el equipo de Atracción. Solo consulta; puedes descargarlo en PDF.`
+                : `Formato oficial ${VIDA_F01_CODIGO} v${VIDA_F01_VERSION}. Lo de la vacante sale solo; completa los campos que falten (condiciones, reporte, rodamiento…), guarda y exporta a PDF.`}
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -268,15 +270,14 @@ export default function SolicitudIntegrantePage() {
             <p className="text-[13px] font-bold uppercase tracking-wide">Solicitud de Integrantes</p>
           </div>
           <div className="border-l border-text-strong text-[11px] tabular-nums">
-            <CajaCodigo label="Código" valor="VIDA-F-01" />
-            <CajaCodigo label="Versión" valor="08" borde />
+            <CajaCodigo label="Código" valor={VIDA_F01_CODIGO} />
+            <CajaCodigo label="Versión" valor={VIDA_F01_VERSION} borde />
             <CajaCodigo label="Consecutivo" valor={vacante.consecutivo || '—'} borde />
           </div>
         </header>
 
         <div className="border-x border-b border-text-strong px-3 py-1.5 text-[10.5px] italic text-text-body">
-          Objetivo: garantizar la recopilación de los datos necesarios para iniciar un proceso de
-          atracción, que cumpla con los requisitos y expectativas de necesidad de integrantes.
+          Objetivo: {VIDA_F01_OBJETIVO}
         </div>
 
         {/* Datos del solicitante */}

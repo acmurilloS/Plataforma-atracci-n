@@ -1,11 +1,13 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { PDFFont } from 'pdf-lib';
 import { textoWinAnsi } from './textoPdf';
+import { VIDA_F01_VERSION } from './formatoVidaF01';
 
 /**
  * Estampa la Solicitud de Integrantes sobre el formato OFICIAL Equitel
- * VIDA-F-01 v08 (`public/formatos/solicitud-integrantes.pdf`), sin alterar el
- * layout: solo rellena los blancos con `drawText`.
+ * VIDA-F-01 (`public/formatos/solicitud-integrantes.pdf`, plantilla impresa como
+ * v08), sin alterar el layout: rellena los blancos con `drawText` y reemplaza la
+ * versión impresa por la vigente (VIDA_F01_VERSION).
  *
  * Coordenadas medidas con PyMuPDF sobre el PDF real (Letter 612x792, 1 página) y
  * verificadas visualmente. Origen arriba-izquierda; `yTop` = línea base desde el
@@ -152,6 +154,14 @@ export async function estamparSolicitudIntegrante(datos: SolicitudEstampado): Pr
     }
     page.drawText(s0, { x, y: H - yTop, size: size2, font, color: tinta });
   };
+
+  // Versión vigente (reu Karen 01-dic): la plantilla trae impreso "08" en la celda
+  // VERSIÓN (x=536.4, línea base yTop=80.6, 6.2×5.6 medido con pdf.js). Se tapa con
+  // blanco y se escribe la versión de utils/formatoVidaF01, centrada en la celda.
+  page.drawRectangle({ x: 533, y: H - 82.5, width: 13, height: 8.5, color: rgb(1, 1, 1) });
+  const negrita = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const anchoVersion = negrita.widthOfTextAtSize(VIDA_F01_VERSION, 5.6);
+  page.drawText(VIDA_F01_VERSION, { x: 539.5 - anchoVersion / 2, y: H - 80.6, size: 5.6, font: negrita, color: rgb(0, 0, 0) });
 
   for (const [k, x, yTop, maxA, size] of CAMPOS) draw(datos[k], x, yTop, maxA, size);
 
