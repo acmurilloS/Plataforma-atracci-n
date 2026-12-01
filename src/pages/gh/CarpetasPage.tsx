@@ -101,6 +101,11 @@ interface ProcesoDotacion {
   id: string;
   perfilamiento?: { herramientas_requeridas?: { dotacion?: boolean } };
 }
+/** Mínimo de la vacante: su cargo, para la lista de cargos con dotación del catálogo. */
+interface VacanteCargo {
+  id: string;
+  cargo_id?: string;
+}
 
 const ESTADO_TONO: Record<string, PillTono> = {
   armando: 'neutral',
@@ -170,10 +175,25 @@ export default function CarpetasPage() {
       }),
     [carpetas, postPorId],
   );
-  // Procesos: para saber si el cargo de cada carpeta requiere dotación (flag del
-  // perfilamiento) y mostrar el subpaso de solicitud de dotación.
+  // ¿El cargo de cada carpeta requiere dotación? Misma regla que el backend
+  // (`cargoRequiereDotacion`): el flag del perfilamiento O la lista de cargos con
+  // dotación del catálogo. Antes solo se miraba el perfilamiento y, en un proceso
+  // sin perfilar (ET-MOS-1026, 20-nov), el botón no aparecía aunque el cargo
+  // estuviera en la lista.
   const { docs: procesos } = useColeccion<ProcesoDotacion>('procesos', { limit: 3000 });
   const procPorId = useMemo(() => new Map(procesos.map((p) => [p.id, p])), [procesos]);
+  const { docs: cargosConDotacion } = useColeccion<{ id: string }>('cargos_catalogo', {
+    filtros: [['herramientas_sugeridas.dotacion', '==', true]],
+  });
+  const { docs: vacantes } = useColeccion<VacanteCargo>('vacantes', { limit: 3000 });
+  const cargoPorVacante = useMemo(
+    () => new Map(vacantes.map((v) => [v.id, String(v.cargo_id ?? '')])),
+    [vacantes],
+  );
+  const idsCargosDotacion = useMemo(
+    () => new Set(cargosConDotacion.map((c) => c.id)),
+    [cargosConDotacion],
+  );
   const [dotacion, setDotacion] = useState<{
     postulacionId: string;
     nombre: string;
@@ -560,10 +580,12 @@ export default function CarpetasPage() {
           const contratadoOtro = contratadoPorVacante.get(c.vacante_id);
           const bloqueadoPorContratado =
             !!contratadoOtro && contratadoOtro !== c.postulacion_id;
-          // Dotación: subpaso solo si el cargo la requiere (flag del perfilamiento).
+          // Dotación: subpaso solo si el cargo la requiere (perfilamiento o catálogo).
           const proc = procPorId.get(String(post?.proceso_id ?? ''));
+          const cargoId = cargoPorVacante.get(String(c.vacante_id ?? post?.vacante_id ?? ''));
           const aplicaDotacion =
-            proc?.perfilamiento?.herramientas_requeridas?.dotacion === true;
+            proc?.perfilamiento?.herramientas_requeridas?.dotacion === true ||
+            (!!cargoId && idsCargosDotacion.has(cargoId));
           const dotacionEnviada = !!post?.solicitud_dotacion_enviada_en;
 
           return (
