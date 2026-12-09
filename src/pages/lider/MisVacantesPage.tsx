@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Briefcase, Plus, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Briefcase, GraduationCap, Plus, RotateCcw } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useColeccion } from '../../hooks/useColeccion';
 import { useDoc } from '../../hooks/useDoc';
@@ -45,11 +45,15 @@ const ESTADO_TONO: Record<string, PillTono> = {
 };
 
 export default function MisVacantesPage() {
-  const { user } = useAuth();
-  const { docs: vacantes, cargando } = useColeccion<VacanteDoc>('vacantes', {
+  const { user, rol } = useAuth();
+  const { docs: vacantesTodas, cargando } = useColeccion<VacanteDoc>('vacantes', {
     filtros: user ? [['lider_uid', '==', user.uid]] : [],
     orden: ['creado_en', 'desc'],
   });
+  // Módulo SENA: las solicitudes de aprendiz se ven en "Mis aprendices", no aquí.
+  // Filtro en cliente: un `!=` de Firestore descartaría las vacantes viejas sin el campo.
+  const vacantes = useMemo(() => vacantesTodas.filter((v) => !v.es_aprendiz), [vacantesTodas]);
+  const veAprendices = rol === 'lider' || rol === 'gh' || rol === 'admin';
   // Fase real (candidatos en curso) para el histórico: el estado de la vacante se
   // queda atrás cuando la analista avanza candidatos (reu Karen 10-sep).
   const ids = useMemo(() => vacantes.map((v) => v.id), [vacantes]);
@@ -66,37 +70,55 @@ export default function MisVacantesPage() {
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-12 space-y-10">
-      <EncabezadoPagina
-        icono={<Briefcase size={26} strokeWidth={1.6} />}
-        tono="brand"
-        eyebrow="Líder"
-        titulo="Mis vacantes"
-        descripcion={
-          <>
-            Todas las solicitudes que has abierto y su estado actual en el flujograma.
-            {plazosPendientes.length > 0 && (
-              <>
-                {' '}
-                Tienes{' '}
-                <span className="font-semibold text-danger-700">
-                  {plazosPendientes.length}{' '}
-                  {plazosPendientes.length === 1
-                    ? 'proceso esperando la fecha de entrevista'
-                    : 'procesos esperando la fecha de entrevista'}
-                </span>
-                .
-              </>
-            )}
-          </>
-        }
-        accion={
-          <Link to="/vacantes/nueva">
-            <Button variant="brand-primary" icon={<Plus size={14} strokeWidth={1.75} />}>
-              Nueva vacante
-            </Button>
-          </Link>
-        }
-      />
+      <div>
+        <EncabezadoPagina
+          icono={<Briefcase size={26} strokeWidth={1.6} />}
+          tono="brand"
+          eyebrow="Líder"
+          titulo="Mis vacantes"
+          descripcion={
+            <>
+              Todas las solicitudes que has abierto y su estado actual en el flujograma.
+              {plazosPendientes.length > 0 && (
+                <>
+                  {' '}
+                  Tienes{' '}
+                  <span className="font-semibold text-danger-700">
+                    {plazosPendientes.length}{' '}
+                    {plazosPendientes.length === 1
+                      ? 'proceso esperando la fecha de entrevista'
+                      : 'procesos esperando la fecha de entrevista'}
+                  </span>
+                  .
+                </>
+              )}
+            </>
+          }
+          accion={
+            <Link to="/vacantes/nueva">
+              <Button variant="brand-primary" icon={<Plus size={14} strokeWidth={1.75} />}>
+                Nueva vacante
+              </Button>
+            </Link>
+          }
+        />
+
+        {/* Módulo SENA: las solicitudes de aprendiz viven en "Mis aprendices". */}
+        {veAprendices && (
+          <p className="mt-3 flex items-center gap-1.5 text-[12px] text-text-muted">
+            <GraduationCap size={13} strokeWidth={1.75} className="text-text-subtle shrink-0" />
+            <span>
+              ¿Buscas tus aprendices? Míralos en{' '}
+              <Link
+                to="/mis-aprendices"
+                className="font-medium text-brand-700 hover:text-brand-800 hover:underline"
+              >
+                Mis aprendices
+              </Link>
+            </span>
+          </p>
+        )}
+      </div>
 
       {/* Devueltas por GH para corregir (reu 08-oct) */}
       {devueltas.length > 0 && (

@@ -52,6 +52,20 @@ export interface DocumentoCarpetaCatalogo {
    * documento que se sube debe ser ese formato oficial, no uno inventado.
    */
   plantilla_oficial?: string;
+  /**
+   * Módulo SENA (guía Karen dic-2026). Variante de la carpeta para APRENDICES:
+   *  - `solo_aprendiz`: el ítem SOLO existe en carpetas de aprendices (registro en
+   *    aprendizaje, carta de aval de práctica). En las demás carpetas no aparece.
+   *  - `no_aplica_aprendiz`: el ítem NO se pide a aprendices (certificados laborales).
+   *  - `opcional_aprendiz`: obligatorio en la carpeta general, opcional en la de
+   *    aprendices (caja de compensación: el aprendiz no cotiza parafiscales).
+   *  - `nombre_aprendiz`: nombre alterno en la carpeta del aprendiz.
+   * MANTENER EN SYNC con functions/src/documentos/catalogoCarpeta.ts.
+   */
+  solo_aprendiz?: boolean;
+  no_aplica_aprendiz?: boolean;
+  opcional_aprendiz?: boolean;
+  nombre_aprendiz?: string;
 }
 
 /**
@@ -84,6 +98,7 @@ export const CATALOGO_DOCUMENTOS_CARPETA: readonly DocumentoCarpetaCatalogo[] = 
     nombre: 'Contrato de Trabajo',
     opcional: false,
     responsable: 'gh',
+    nombre_aprendiz: 'Contrato de aprendizaje',
   },
   {
     clave: 'solicitud_integrantes',
@@ -122,6 +137,8 @@ export const CATALOGO_DOCUMENTOS_CARPETA: readonly DocumentoCarpetaCatalogo[] = 
     nombre: 'Afiliación Caja de Compensación',
     opcional: false,
     responsable: 'gh',
+    // El aprendiz no cotiza parafiscales: opcional en su carpeta.
+    opcional_aprendiz: true,
   },
   {
     clave: 'certificacion_eps',
@@ -176,6 +193,8 @@ export const CATALOGO_DOCUMENTOS_CARPETA: readonly DocumentoCarpetaCatalogo[] = 
     aporta_candidato: true,
     multiple: true,
     ayuda: 'Admite varios archivos (una certificación por empleador).',
+    // No se pide a aprendices (módulo SENA).
+    no_aplica_aprendiz: true,
   },
   {
     clave: 'certificados_estudio',
@@ -274,6 +293,27 @@ export const CATALOGO_DOCUMENTOS_CARPETA: readonly DocumentoCarpetaCatalogo[] = 
     aporta_candidato: false,
     ayuda: 'Lo firma el candidato desde su portal. Se carga automáticamente en la carpeta al firmarlo.',
   },
+  // ─── Módulo SENA: solo en carpetas de aprendices ─────────────────────
+  // Al final para NO correr la numeración de Drive. Los sube el aprendiz
+  // (portal), la analista o Cultura.
+  {
+    clave: 'registro_aprendizaje',
+    seccion: 'generales',
+    nombre: 'Registro en aprendizaje',
+    opcional: false,
+    aporta_candidato: true,
+    solo_aprendiz: true,
+    ayuda: 'Solo aprendices. Lo puede subir el aprendiz desde su portal o el equipo de Atracción.',
+  },
+  {
+    clave: 'carta_aval_practica',
+    seccion: 'generales',
+    nombre: 'Carta de aval de práctica',
+    opcional: false,
+    aporta_candidato: true,
+    solo_aprendiz: true,
+    ayuda: 'Solo aprendices. Carta de la institución que avala la práctica. La puede subir el aprendiz desde su portal o el equipo de Atracción.',
+  },
 ];
 
 export const SECCIONES_LABEL: Record<SeccionDocumento, string> = {
@@ -290,11 +330,39 @@ export const SECCIONES_LABEL: Record<SeccionDocumento, string> = {
  */
 export const CLAVES_MOVIMIENTO_INTERNO: readonly string[] = ['solicitud_integrantes'];
 
-/** Catálogo que aplica a una postulación: completo, o el mínimo si es movimiento interno. */
-export function catalogoCarpetaPara(movimientoInterno: boolean): readonly DocumentoCarpetaCatalogo[] {
+/**
+ * Variante del catálogo según el tipo de carpeta: la general (sin los ítems
+ * `solo_aprendiz`) o la de aprendices (sin `no_aplica_aprendiz`, con
+ * `opcional_aprendiz` y `nombre_aprendiz` aplicados). Conserva el orden del
+ * catálogo (numeración Drive). Espejo de `catalogoPara` en
+ * functions/src/documentos/catalogoCarpeta.ts.
+ */
+function catalogoVariante(esAprendiz: boolean): readonly DocumentoCarpetaCatalogo[] {
+  return CATALOGO_DOCUMENTOS_CARPETA.filter((c) =>
+    esAprendiz ? !c.no_aplica_aprendiz : !c.solo_aprendiz,
+  ).map((c) =>
+    esAprendiz
+      ? {
+          ...c,
+          opcional: c.opcional || !!c.opcional_aprendiz,
+          nombre: c.nombre_aprendiz ?? c.nombre,
+        }
+      : c,
+  );
+}
+
+/**
+ * Catálogo que aplica a una postulación: completo (general o de aprendiz), o el
+ * mínimo si es movimiento interno (se aplica sobre la variante correspondiente).
+ */
+export function catalogoCarpetaPara(
+  movimientoInterno: boolean,
+  esAprendiz = false,
+): readonly DocumentoCarpetaCatalogo[] {
+  const base = catalogoVariante(esAprendiz);
   return movimientoInterno
-    ? CATALOGO_DOCUMENTOS_CARPETA.filter((c) => CLAVES_MOVIMIENTO_INTERNO.includes(c.clave))
-    : CATALOGO_DOCUMENTOS_CARPETA;
+    ? base.filter((c) => CLAVES_MOVIMIENTO_INTERNO.includes(c.clave))
+    : base;
 }
 
 /** True si el documento lo gestiona Gestión Humana (no bloquea la parte CyD). */
@@ -308,7 +376,8 @@ export function esResponsableGH(d: { responsable?: 'cyd' | 'gh' }): boolean {
  * 'gh' cuenta los obligatorios a cargo de Gestión Humana.
  */
 export function totalObligatorios(responsable?: 'cyd' | 'gh'): number {
-  return CATALOGO_DOCUMENTOS_CARPETA.filter((d) => {
+  // Carpeta general (sin los ítems solo de aprendices).
+  return catalogoCarpetaPara(false).filter((d) => {
     if (d.opcional) return false;
     if (responsable === 'gh') return esResponsableGH(d);
     return !esResponsableGH(d); // sin arg | 'cyd' → parte de CyD/Atracción
@@ -344,10 +413,11 @@ export interface CompletitudCarpeta {
  */
 export function calcularCompletitudCarpeta(
   estadoDe: (clave: string) => string | null | undefined,
-  opciones?: { movimientoInterno?: boolean },
+  opciones?: { movimientoInterno?: boolean; esAprendiz?: boolean },
 ): CompletitudCarpeta {
   // Movimiento interno → solo cuenta el reporte de novedad (catálogo mínimo).
-  const catalogo = catalogoCarpetaPara(!!opciones?.movimientoInterno);
+  // Aprendiz → variante de la carpeta de aprendices (módulo SENA).
+  const catalogo = catalogoCarpetaPara(!!opciones?.movimientoInterno, !!opciones?.esAprendiz);
   const oblCyD = catalogo.filter((c) => !c.opcional && !esResponsableGH(c));
   const oblGH = catalogo.filter((c) => !c.opcional && esResponsableGH(c));
   const pct = (v: number, t: number) => (t > 0 ? Math.round((v / t) * 100) : 100);

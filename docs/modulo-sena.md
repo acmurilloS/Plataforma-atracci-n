@@ -1,0 +1,115 @@
+# Módulo SENA · aprendices
+
+Fuente: *Guía módulo SENA* (Karen), reuniones del 9-nov y 1-dic, y el Excel
+*INDICADOR ATRACCION SENA* (hojas SENA, Tetris y Consecutivos).
+
+El módulo maneja la cuota de aprendices de cada empresa, las solicitudes de los
+líderes, el registro público de aprendices, su seguimiento hasta el fin del
+contrato y el reemplazo a tiempo, para no pagar monetización por mora.
+
+## Pantallas
+
+| Ruta | Quién | Qué hace |
+|---|---|---|
+| `/sena` | analista, coordinador, admin | Panel con pestañas: **Resumen** (cuota por empresa, cumplimiento, alertas, cupos universitarios, hoja Tetris), **Aprendices** (filtros, Excel, importar del Excel, registrar), **Solicitudes**, **Bolsa de HV**, **Terminaciones**, **Instituciones** y **Configuración**. La pestaña va en `?tab=`. |
+| `/sena/solicitud` | líder, gh y Atracción | Formulario de solicitud de aprendiz. No pide comisiones ni garantizado; el salario sale de la etapa. `?reemplaza=<aprendizId>` lo llena para un reemplazo. Atracción puede crearla a nombre de un líder. |
+| `/mis-aprendices` | líder, gh y Atracción (cada uno ve lo suyo) | Aprendices del usuario con sus fechas de fin, aprendices de su unidad, cupos universitarios abiertos, estado de sus solicitudes y botón **Crear reemplazo**. |
+| `/aprendices/registro[?vacante=id]` | público (sesión anónima + Turnstile) | Registro del aprendiz: datos, formación, modalidad, fecha de inicio, instructor, contacto para la carta de aval, HV en PDF y Habeas Data. |
+| `/vacantes/:id` (si `es_aprendiz`) | como cualquier vacante | Tarjeta **Solicitud de aprendiz**: datos SENA, copiar el enlace de registro y editar la solicitud. Se ocultan *Editar identificación*, *Corregir cargo* y *Editar condiciones*. |
+| Portal del candidato | aprendiz contratado | Tarjeta **Mi contrato de aprendizaje**: registra su tutor, descarga contrato, ARL y afiliaciones, y los envía a su institución con un clic. |
+
+Las solicitudes de aprendiz **no aparecen** en los tableros generales (Vacantes,
+Dashboard, Seguimiento, Mis vacantes, Mis áreas, Vacantes abiertas,
+Aprobaciones). Se filtran en el cliente con `!v.es_aprendiz`.
+
+## Flujo
+
+1. **Solicitud.** La crea el líder (o una analista a su nombre) con la callable `crearSolicitudAprendiz`.
+   - Es una `vacante` con `es_aprendiz: true`.
+   - Consecutivo `AP-{ET|CU|IG|LT}-n`, con contador global `contadores/AP` que arranca en `consecutivo_inicial`.
+   - Nace en estado `aprobada`, sin revisión de GH (`aval_no_requiere`).
+   - Si es reemplazo, el aprendiz reemplazado queda con `reemplazo.estado = en_proceso`.
+   - Se avisa por correo a las analistas.
+2. **Edición.** Solo Atracción, con `editarSolicitudAprendiz`. Exige una observación.
+   - Si cambia la empresa, recalcula el prefijo AP.
+   - Deja novedad y actualiza las postulaciones.
+3. **Registro público.** `registrarAprendizPostulante` decide:
+   - **No viable** si la modalidad no es *contrato de aprendizaje* o la persona no está *estudiando*. Recibe un correo de agradecimiento con el texto de Configuración.
+   - **Bolsa** si es viable pero inicia en más de `dias_inicio_pronto` días, o si no llegó por una solicitud abierta.
+   - **Postulado** si llegó por el enlace de una solicitud abierta.
+
+   Una sola inscripción por persona (dedupe por documento): si ya existía, se actualiza su `perfil_aprendiz` y no se pisan sus datos de contacto. La respuesta nunca dice si la persona ya existía.
+4. **Proceso.** Se usa el pipeline normal de la vacante. La carpeta de un aprendiz:
+   - pide *registro en etapa de aprendizaje* y *carta aval*;
+   - no pide certificaciones laborales;
+   - deja la caja de compensación como opcional.
+5. **Contratación.** Al pasar la postulación a `contratado`, el trigger `onPostulacionAprendizContratado`:
+   - crea `aprendices/post_{postulacionId}`;
+   - marca el reemplazo como `cubierto`;
+   - pone al candidato como `vinculado` en la bolsa.
+
+   Cuando GH sube contrato, ARL, EPS o caja, `onDocContratacionAprendiz` le envía al aprendiz el enlace del portal.
+6. **Seguimiento.** En el panel:
+   - etapa lectiva/productiva, meses transcurridos y bitácora cada `meses_bitacora`;
+   - observaciones y cambios con historial (subcolección `aprendices/{id}/historial`).
+7. **Fin y reemplazo.**
+   - A `meses_alerta_fin` del fin, la analista envía el recordatorio al líder (`enviarRecordatorioReemplazoAprendiz`) con el enlace prellenado.
+   - Al terminar o retirarse el aprendiz empieza el plazo de reemplazo: `dias_habiles_reemplazo` días hábiles con festivos, o calendario si `plazo_reemplazo_calendario`.
+   - Pasado el plazo cuenta la **mora**: días calendario × SMMLV / 30.
+8. **Alertas.** `alertasSena` corre a diario a las 7:00 (Bogotá) y escribe a las analistas solo lo nuevo, con el resumen completo los lunes. Revisa:
+   - mora;
+   - plazo de reemplazo a ≤ 5 días hábiles;
+   - fines en ≤ `meses_alerta_fin` sin aviso al líder;
+   - bitácoras vencidas;
+   - convenios por vencer;
+   - bolsa por recontactar.
+
+   El estado de lo ya avisado queda en `sena_config/alertas_estado`. Desde Configuración se puede simular sin enviar.
+
+## Datos
+
+| Colección / campo | Contenido |
+|---|---|
+| `vacantes` (`es_aprendiz: true`) | Solicitud de aprendiz. Campos SENA:<br>• `tipo_aprendiz`, `etapa_aprendiz`, `programa_aprendiz`, `nivel_formacion`, `duracion_meses_aprendiz`<br>• `motivo_aprendiz` (reemplazo / cupo_nuevo / compensacion), `reemplaza_aprendiz_id`, `reemplaza_a_nombre`<br>• `funciones_aprendiz`, `fecha_inicio_deseada`, `salario_lectiva`, `salario_productiva`<br>• `empresa_servicio_*`, `cupo_cubre`<br>`cargo_id` es sintético: `APRENDIZ_SENA` o `APRENDIZ_UNIVERSITARIO`. |
+| `aprendices/{id}` | Aprendiz vinculado:<br>• empresa, unidad, líder (`lider_uid`), institución, programa, tipo<br>• fechas `yyyy-MM-dd`: ingreso, inicio productiva, fin de contrato, retiro<br>• estado (activo / finalizado / retirado), motivo de retiro<br>• `reemplazo {estado, vacante_id, vacante_consecutivo, cubierto_en}`<br>• `ultima_bitacora`, `recordatorio_reemplazo_enviado_en`<br>Id `post_{postulacionId}` si nació de una contratación. |
+| `aprendices/{id}/historial` | Bitácora y cambios. Solo se crea, no se edita. |
+| `instituciones/{id}` | Convenios:<br>• nombre, tipo, activa<br>• fechas del convenio y archivo en Storage `sena_convenios/{id}/`<br>• programas<br>• contacto para la carta de aval |
+| `sena_config/general` | Configuración editable por Atracción:<br>• cuotas por empresa con historial y motivo<br>• cupos universitarios por unidad<br>• SMMLV, % lectiva<br>• plazos y alertas<br>• correos de analistas<br>• texto para no viables<br>• consecutivo inicial |
+| `sena_config/resumen_publico` | Lo escribe el servidor y no tiene datos personales: activos por empresa y unidad, y cupos universitarios. Lo leen los líderes. |
+| `sena_config/alertas_estado` | Lo escribe el servidor: alertas ya enviadas. |
+| `candidatos` | Campos de aprendiz:<br>• `es_aprendiz`<br>• `perfil_aprendiz` (último registro)<br>• `bolsa_aprendiz {estado, motivo, fecha_disponibilidad, proximo_recontacto, ultimo_aviso}`<br>Subcolección `registros_aprendiz`: auditoría de cada registro público, con IP en hash. |
+| `postulaciones` | Campos de aprendiz:<br>• `es_aprendiz`<br>• `aprendiz_tutor {nombre, telefono, correo}`<br>• `aprendiz_envio_institucion` (último envío de documentos y conteo diario) |
+
+## Valores por defecto (Configuración)
+
+- **Cuotas SENA:** CUM 18, EQT 13, ING 4, LAP 2.
+- **Cupos universitarios:** EQT 3, CUM 4, ING 1, LAP 0.
+- **Salarios:** SMMLV 1.750.905; etapa lectiva al 75 %.
+- **Plazos:**
+  - aviso de fin: 3 meses antes;
+  - reemplazo: 20 días hábiles;
+  - bitácora: cada 3 meses;
+  - recontacto de la bolsa: cada 3 meses;
+  - "inicia pronto": 30 días;
+  - alerta de convenio: 60 días antes.
+
+## Seguridad
+
+- Ningún cliente puede crear una vacante con `es_aprendiz: true` ni cambiar ese campo: la crean las callables.
+- `aprendices`:
+  - leen Atracción, GH y el líder dueño (`lider_uid`);
+  - escriben solo las analistas, coordinación y admin.
+- El registro público valida Turnstile en el servidor. La HV tiene que estar en `cvs/aprendices/` de este bucket.
+- El portal del aprendiz:
+  - exige token y cédula;
+  - envía los documentos a la institución como adjuntos, no como enlaces permanentes;
+  - limita los envíos a uno cada 5 minutos y 5 por día.
+
+## Carga inicial
+
+En **Panel SENA → Aprendices → Importar Excel** se carga el *INDICADOR ATRACCION SENA .xlsx*:
+
+- Lee las hojas SENA y Tetris por el nombre de las columnas.
+- Convierte los prefijos ET/CU/IG/LT en EQT/CUM/ING/LAP.
+- Los `PENDIENTE` quedan finalizados con el reemplazo pendiente, o cubierto si ya tienen integrante.
+- Deduplica por documento o nombre y muestra una vista previa antes de guardar.

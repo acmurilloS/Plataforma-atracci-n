@@ -3,10 +3,11 @@ import { logger } from 'firebase-functions/v2';
 import { db } from '../utils/admin';
 import {
   CATALOGO_CARPETA,
-  CLAVES_OBLIGATORIAS,
-  CLAVES_OBLIGATORIAS_GH,
   ITEM_POR_CLAVE,
+  clavesObligatoriasGHPara,
+  clavesObligatoriasPara,
 } from '../documentos/catalogoCarpeta';
+import { postulacionIdEsAprendiz } from '../sena/esAprendiz';
 import { esPostulacionTerminal } from '../postulaciones/estadosTerminales';
 import { leerConfigDrive } from './configDrive';
 import { asegurarFolder, listarNombresEnFolder, subirBufferAFolder } from './cliente';
@@ -29,7 +30,9 @@ export async function carpetaCompleta100(postulacionId: string): Promise<boolean
     const x = d.data() as Record<string, unknown>;
     estadoPorClave.set(String(x.clave ?? ''), String(x.estado ?? 'pendiente'));
   });
-  return [...CLAVES_OBLIGATORIAS, ...CLAVES_OBLIGATORIAS_GH].every((c) =>
+  // Módulo SENA: la carpeta de un aprendiz tiene su propio checklist.
+  const esAprendiz = await postulacionIdEsAprendiz(postulacionId);
+  return [...clavesObligatoriasPara(esAprendiz), ...clavesObligatoriasGHPara(esAprendiz)].every((c) =>
     ESTADOS_OK.has(estadoPorClave.get(c) ?? 'pendiente'),
   );
 }
@@ -52,9 +55,10 @@ export async function carpetaListaParaDrive(postulacionId: string): Promise<bool
     const x = d.data() as Record<string, unknown>;
     estadoPorClave.set(String(x.clave ?? ''), String(x.estado ?? 'pendiente'));
   });
-  const total = CLAVES_OBLIGATORIAS.length;
+  const obligatorias = clavesObligatoriasPara(await postulacionIdEsAprendiz(postulacionId));
+  const total = obligatorias.length;
   if (total === 0) return false;
-  const ok = CLAVES_OBLIGATORIAS.filter((c) =>
+  const ok = obligatorias.filter((c) =>
     ESTADOS_OK.has(estadoPorClave.get(c) ?? 'pendiente'),
   ).length;
   return Math.round((ok / total) * 100) >= 85;

@@ -119,28 +119,35 @@ export default function AprobacionAvalPage() {
 
   // useColeccion ya hace fallback automático a orden en cliente si el
   // índice compuesto no existe — no quedan listas vacías por queries 400.
-  const { docs: borradores, cargando: cargB } = useColeccion<VacanteDoc>('vacantes', {
+  const { docs: borradoresRaw, cargando: cargB } = useColeccion<VacanteDoc>('vacantes', {
     filtros: [['estado', '==', 'borrador']],
     orden: ['creado_en', 'desc'],
   });
   // Lista amplia SIN filtro de estado para "Aprobadas" (reu Karen 25-sep): una
   // sola suscripción grande (300 más recientes) y el corte por estado se hace en
   // cliente. Firestore permite a gh/coordinación/admin listar todas las vacantes.
-  const { docs: todas, cargando: cargA } = useColeccion<VacanteDoc>('vacantes', {
+  const { docs: todasRaw, cargando: cargA } = useColeccion<VacanteDoc>('vacantes', {
     orden: ['creado_en', 'desc'],
     limit: 300,
   });
   // Devueltas al líder (reu 08-oct): siguen vivas hasta que el líder las corrija.
-  const { docs: devueltas, cargando: cargD } = useColeccion<VacanteDoc>('vacantes', {
+  const { docs: devueltasRaw, cargando: cargD } = useColeccion<VacanteDoc>('vacantes', {
     filtros: [['estado', '==', 'devuelta']],
     orden: ['creado_en', 'desc'],
   });
   // Rechazos de antes del 08-oct: quedaron canceladas con razon_cierre 'GH rechazó…'.
-  const { docs: canceladas, cargando: cargC } = useColeccion<VacanteDoc>('vacantes', {
+  const { docs: canceladasRaw, cargando: cargC } = useColeccion<VacanteDoc>('vacantes', {
     filtros: [['estado', '==', 'cancelada']],
     orden: ['creado_en', 'desc'],
     limit: 50,
   });
+  // Módulo SENA: las solicitudes de aprendiz se gestionan en la pestaña SENA, no
+  // en esta bandeja general. Filtro en cliente: un `!=` de Firestore descartaría
+  // las vacantes viejas que no tienen el campo.
+  const borradores = useMemo(() => borradoresRaw.filter((v) => !v.es_aprendiz), [borradoresRaw]);
+  const todas = useMemo(() => todasRaw.filter((v) => !v.es_aprendiz), [todasRaw]);
+  const devueltas = useMemo(() => devueltasRaw.filter((v) => !v.es_aprendiz), [devueltasRaw]);
+  const canceladas = useMemo(() => canceladasRaw.filter((v) => !v.es_aprendiz), [canceladasRaw]);
 
   // Todos los borradores aparecen, incluso los que vienen sin aval. Las
   // que tienen `aval_pendiente=true` se marcan con chip warning para que

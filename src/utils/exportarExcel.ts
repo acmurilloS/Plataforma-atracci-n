@@ -60,3 +60,9 @@ export function exportarVacanteIndividual(fila: FilaExcel, consecutivo: string):
   const slug = (consecutivo || 'detalle').replace(/[^\w-]+/g, '_');
   return descargar(detalle, 'Vacante', `Vacante_${slug}_${hoyIso()}.xlsx`);
 }
+
+/** Descarga genérica de una hoja (módulo SENA: aprendices, terminaciones, bolsa…). */
+export function exportarHoja(filas: FilaExcel[], nombreHoja: string, prefijoArchivo: string): Promise<void> {
+  const slug = prefijoArchivo.replace(/[^\w-]+/g, '_');
+  return descargar(filas, nombreHoja.slice(0, 31), `${slug}_${hoyIso()}.xlsx`);
+}

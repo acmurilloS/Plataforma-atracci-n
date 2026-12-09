@@ -4,6 +4,7 @@ import {
   Briefcase,
   FolderCheck,
   FolderOpen,
+  GraduationCap,
   LayoutGrid,
   ListChecks,
   LogOut,
@@ -34,7 +35,7 @@ import { BuscadorGlobal } from './BuscadorGlobal';
  * saludo personalizado del home lo pone `SaludoInicio` dentro de cada página.
  */
 
-type Grupo = 'Proceso' | 'Administración';
+type Grupo = 'Proceso' | 'SENA' | 'Administración';
 
 interface ItemNav {
   to: string;
@@ -70,12 +71,18 @@ const ITEMS: ItemNav[] = [
   { to: '/aprobaciones-aval', label: 'Aprobaciones', icon: ShieldCheck, grupo: 'Proceso', roles: ['gh', 'coordinador', 'admin'] },
   { to: '/examenes-medicos', label: 'Exámenes', icon: Stethoscope, grupo: 'Proceso', roles: ['gh', 'gestor', 'analista', 'coordinador', 'admin'] },
   { to: '/tickets', label: 'Tickets', icon: Ticket, grupo: 'Proceso', roles: ['apoyo', 'analista', 'coordinador', 'admin'] },
+  // Módulo SENA (Guía Karen): pestaña aparte para que los aprendices no se
+  // mezclen con el tablero general. El panel es de Atracción; el líder ve los
+  // suyos y pide aprendices desde aquí.
+  { to: '/sena', label: 'Panel SENA', icon: GraduationCap, grupo: 'SENA', roles: ['analista', 'coordinador', 'admin'], end: true },
+  { to: '/mis-aprendices', label: 'Mis aprendices', icon: GraduationCap, grupo: 'SENA', roles: ['lider', 'gh'] },
+  { to: '/sena/solicitud', label: 'Solicitar aprendiz', icon: PlusCircle, grupo: 'SENA', roles: ['lider', 'gh', 'analista', 'coordinador', 'admin'] },
   { to: '/admin', label: 'Panel admin', icon: LayoutGrid, grupo: 'Administración', roles: ['admin'], end: true },
   { to: '/admin/usuarios', label: 'Usuarios', icon: UserCog, grupo: 'Administración', roles: ['admin'], seccion: 'usuarios' },
   { to: '/admin/catalogos', label: 'Catálogos', icon: SlidersHorizontal, grupo: 'Administración', roles: ['admin'], seccion: 'catalogos' },
 ];
 
-const GRUPOS: Grupo[] = ['Proceso', 'Administración'];
+const GRUPOS: Grupo[] = ['Proceso', 'SENA', 'Administración'];
 
 const ROL_NOMBRE: Record<string, string> = {
   admin: 'Administrador',

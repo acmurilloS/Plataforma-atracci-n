@@ -3,6 +3,7 @@ import { logger } from 'firebase-functions/v2';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { db } from '../utils/admin';
 import { formatearConsecutivo } from './onVacanteCreate';
+import { formatearConsecutivoAprendiz, numeroDeConsecutivoAprendiz } from '../sena/comun';
 import { motivosAval, textoMotivoAval } from './condicionesSolicitud';
 
 /**
@@ -184,11 +185,18 @@ export const editarDatosVacante = onCall({ region: 'us-central1' }, async (req) 
     (patch.sede_codigo && patch.sede_codigo !== vac.sede_codigo);
   let consecutivoNuevo: string | null = null;
   if (cambioUbicacion && typeof vac.consecutivo === 'string' && vac.consecutivo) {
-    const partes = vac.consecutivo.split('-');
-    const numero = Number(partes[partes.length - 1]);
-    if (Number.isFinite(numero)) {
-      consecutivoNuevo = formatearConsecutivo(empresaFinal, sedeFinal, numero);
+    // Solicitudes de aprendiz (módulo SENA): AP-XX-n, el prefijo solo depende de la empresa.
+    const numAp = vac.es_aprendiz === true ? numeroDeConsecutivoAprendiz(vac.consecutivo) : null;
+    if (numAp != null) {
+      consecutivoNuevo = formatearConsecutivoAprendiz(empresaFinal, numAp);
       patch.consecutivo = consecutivoNuevo;
+    } else {
+      const partes = vac.consecutivo.split('-');
+      const numero = Number(partes[partes.length - 1]);
+      if (Number.isFinite(numero)) {
+        consecutivoNuevo = formatearConsecutivo(empresaFinal, sedeFinal, numero);
+        patch.consecutivo = consecutivoNuevo;
+      }
     }
   }
 

@@ -34,6 +34,7 @@ import { CorregirSolicitudModal } from '../components/vacantes/CorregirSolicitud
 import { AdjuntarAvalVacante } from '../components/vacantes/AdjuntarAvalVacante';
 import { EditarIdentificacionModal } from '../components/vacantes/EditarIdentificacionModal';
 import { QuitarMovimientoInterno } from '../components/vacantes/QuitarMovimientoInterno';
+import { TarjetaSolicitudAprendiz } from './sena/TarjetaSolicitudAprendiz';
 import { useFestivosTodos } from '../hooks/useCatalogos';
 import { useResumenesVacantes } from '../hooks/useResumenesVacantes';
 import { functions, db } from '../lib/firebase';
@@ -122,7 +123,10 @@ export default function VacanteDetallePage() {
       )
     : true;
   const terminal = vac ? ['cerrada', 'desierta', 'cancelada'].includes(vac.estado) : true;
-  const puedeEditarIdent = !terminal && (esStaffReporte || (esCreador && !bloqueadoLider));
+  // Las solicitudes de aprendiz (módulo SENA) se editan con su propia callable
+  // (tarjeta "Solicitud de aprendiz"): su consecutivo AP-XX-n y su cargo son otros.
+  const esAprendiz = !!vac?.es_aprendiz;
+  const puedeEditarIdent = !terminal && !esAprendiz && (esStaffReporte || (esCreador && !bloqueadoLider));
   // Coordinación (Karen / Mari) + admin: únicos que editan condiciones y
   // consecutivo cuando cambian las condiciones (petición Karen, jul-2026).
   const esCoord = rol === 'coordinador' || rol === 'admin';
@@ -465,7 +469,7 @@ export default function VacanteDetallePage() {
             {descargando ? 'Generando…' : 'Descargar información (Excel)'}
           </button>
         )}
-        {esStaffReporte && ESTADOS_CARGO_EDITABLE.includes(vac.estado) && (
+        {esStaffReporte && !esAprendiz && ESTADOS_CARGO_EDITABLE.includes(vac.estado) && (
           <button
             type="button"
             onClick={() => {
@@ -481,7 +485,7 @@ export default function VacanteDetallePage() {
         )}
         {/* Coordinación (Karen/Mari): editar condiciones + consecutivo cuando
             cambian las condiciones (petición Karen, jul-2026). */}
-        {esCoord && (
+        {esCoord && !esAprendiz && (
           <button
             type="button"
             onClick={abrirEditarCondiciones}
@@ -631,7 +635,7 @@ export default function VacanteDetallePage() {
         </div>
       )}
 
-      <PoliticaCriticidadBanner criticidad={vac.criticidad} />
+      {esAprendiz ? <TarjetaSolicitudAprendiz vacante={vac} /> : <PoliticaCriticidadBanner criticidad={vac.criticidad} />}
 
       {/* ─── Empresa y cargo ─────────────────────────────────────── */}
       <section>

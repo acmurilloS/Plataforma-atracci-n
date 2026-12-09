@@ -36,11 +36,13 @@ export default function VacantesAbiertasPage() {
   const { docs: enProceso } = useColeccion<VacanteDoc>('vacantes', {
     filtros: [['estado', '==', 'en_proceso']],
   });
+  // Módulo SENA: las solicitudes de aprendiz no son vacantes de movilidad interna.
+  // Filtro en cliente: un `!=` de Firestore descartaría las vacantes viejas sin el campo.
   const abiertas = useMemo(
     () =>
-      [...publicadas, ...enProceso].sort((a, b) =>
-        a.cargo_nombre.localeCompare(b.cargo_nombre),
-      ),
+      [...publicadas, ...enProceso]
+        .filter((v) => !v.es_aprendiz)
+        .sort((a, b) => a.cargo_nombre.localeCompare(b.cargo_nombre)),
     [publicadas, enProceso],
   );
 

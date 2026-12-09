@@ -86,6 +86,16 @@ export const ROLES_VACANTES_ABIERTAS: RolUsuario[] = [
   'talentos',
 ];
 
+/**
+ * Módulo SENA (Guía Karen). El panel (cuotas, aprendices, bolsa, instituciones,
+ * configuración) es del equipo de Atracción. La solicitud de aprendiz la hace el
+ * líder (o gh como solicitante, igual que en Nueva vacante) y Atracción puede
+ * crearla a nombre de un líder. "Mis aprendices" muestra lo del propio usuario.
+ */
+export const ROLES_SENA: RolUsuario[] = ['analista', 'coordinador', 'admin'];
+export const ROLES_SOLICITUD_APRENDIZ: RolUsuario[] = ['lider', 'gh', ...ROLES_SENA];
+export const ROLES_MIS_APRENDICES: RolUsuario[] = ['lider', 'gh', ...ROLES_SENA];
+
 function tiene(lista: RolUsuario[], rol: RolUsuario | null | undefined): boolean {
   return !!rol && lista.includes(rol);
 }
@@ -138,6 +148,7 @@ export const puedeVerCarpetas = (rol: RolUsuario | null | undefined) => tiene(RO
 export const puedeVerTickets = (rol: RolUsuario | null | undefined) => tiene(ROLES_TICKETS, rol);
 export const puedeVerAprobaciones = (rol: RolUsuario | null | undefined) =>
   tiene(ROLES_APROBACIONES, rol);
+export const puedeVerPanelSena = (rol: RolUsuario | null | undefined) => tiene(ROLES_SENA, rol);
 
 /**
  * ¿El rol puede ABRIR esta ruta concreta? Para gatear links genéricos (p.ej. los
@@ -163,6 +174,9 @@ export function puedeAbrirRuta(rol: RolUsuario | null | undefined, ruta: string)
   if (r === '/examenes-medicos') return tiene(ROLES_EXAMENES, rol);
   if (r === '/tickets') return tiene(ROLES_TICKETS, rol);
   if (r.startsWith('/admin')) return rol === 'admin';
+  if (r === '/sena') return tiene(ROLES_SENA, rol);
+  if (r === '/sena/solicitud') return tiene(ROLES_SOLICITUD_APRENDIZ, rol);
+  if (r === '/mis-aprendices') return tiene(ROLES_MIS_APRENDICES, rol);
 
   // Vacante
   if (/^\/vacantes\/[^/]+\/perfilamiento$/.test(r)) return tiene(ROLES_PERFILAMIENTO, rol);

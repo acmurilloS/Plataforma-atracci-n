@@ -3,7 +3,8 @@ import { logger } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { db } from '../utils/admin';
 import { esPostulacionTerminal } from '../postulaciones/estadosTerminales';
-import { CLAVES_OBLIGATORIAS } from './catalogoCarpeta';
+import { clavesObligatoriasPara } from './catalogoCarpeta';
+import { postulacionEsAprendiz } from '../sena/esAprendiz';
 import { notificarCarpetaListaValidarCore } from './notificarCarpetaListaValidarCore';
 
 /**
@@ -55,9 +56,11 @@ export const onCarpetaCompletaCheck = onDocumentWritten(
 
     // Movimiento interno (reu Karen sep-2026): la persona ya es empleada; la
     // carpeta solo exige el reporte de novedad / solicitud de integrante.
+    // Módulo SENA: los aprendices tienen su propio checklist (sin certificados
+    // laborales; con registro en aprendizaje y carta de aval).
     const clavesRequeridas: readonly string[] = postPre.movimiento_interno
       ? ['solicitud_integrantes']
-      : CLAVES_OBLIGATORIAS;
+      : clavesObligatoriasPara(await postulacionEsAprendiz(postPre));
 
     const completa = clavesRequeridas.every((clave) => {
       const e = estadoPorClave.get(clave);

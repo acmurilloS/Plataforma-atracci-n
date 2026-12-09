@@ -803,6 +803,19 @@ Reglas de seguridad: **nadie** puede `update` ni `delete` en esta colección. So
 
 ---
 
+### 5.4 Módulo SENA (aprendices)
+
+Detalle completo en [`docs/modulo-sena.md`](modulo-sena.md).
+
+- `vacantes` con `es_aprendiz: true`: solicitudes de aprendiz. Consecutivo `AP-XX-n` con el contador `contadores/AP`. No salen en los tableros generales.
+- `aprendices/{id}` (+ `historial`): aprendices vinculados, fechas `yyyy-MM-dd`, estado y reemplazo.
+- `instituciones/{id}`: convenios, programas y contacto para la carta de aval.
+- `sena_config/{general|resumen_publico|alertas_estado}`: configuración, resumen sin datos personales y estado de las alertas.
+- En `candidatos`: `es_aprendiz`, `perfil_aprendiz`, `bolsa_aprendiz` y la subcolección `registros_aprendiz`.
+- En `postulaciones`: `es_aprendiz`, `aprendiz_tutor`, `aprendiz_envio_institucion`.
+
+---
+
 ## 6 · Relaciones (mapa textual)
 
 ```

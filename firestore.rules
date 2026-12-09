@@ -245,7 +245,10 @@ service cloud.firestore {
         && request.resource.data.aval_url is string
         // Sin el aval firmado no se crea un aumento de planta ni un reemplazo
         // con cambio de cargo/condiciones (reu 08-oct).
-        && (!exigeAval(request.resource.data) || request.resource.data.aval_url != '');
+        && (!exigeAval(request.resource.data) || request.resource.data.aval_url != '')
+        // Las solicitudes de APRENDIZ (módulo SENA) solo nacen por la callable
+        // crearSolicitudAprendiz (consecutivo AP-XX-n, sin revisión de GH).
+        && request.resource.data.get('es_aprendiz', false) != true;
       allow update: if signedIn() && (
         staff()
         || (isAnalista() && (
@@ -259,6 +262,8 @@ service cloud.firestore {
         // ajenas, ni el perfilamiento auto-asignarse (decisión 2026-06-28).
         && request.resource.data.analista_uid == resource.data.analista_uid
         && request.resource.data.analista_nombre == resource.data.analista_nombre
+        // Una vacante no se convierte en solicitud de aprendiz (ni al revés) desde el cliente.
+        && request.resource.data.get('es_aprendiz', false) == resource.data.get('es_aprendiz', false)
         // Sin el visto bueno de GH la vacante NO avanza (reu Karen + Diego 08-oct):
         // desde borrador/devuelta el cliente solo puede suspenderla. Aprobar,
         // devolver y reenviar van por callables (Admin SDK), igual que el
@@ -571,6 +576,48 @@ service cloud.firestore {
       // dispara notificaciones legítimas del flujo.
       allow create: if staff() || isAnalista();
       allow delete: if false;
+    }
+
+    // ===== Módulo SENA · aprendices (docs/modulo-sena.md) =====
+    // Las analistas de Atracción (y coordinación/admin) tienen el 100% del
+    // control (Guía Karen). GH lee el seguimiento (sube contrato/ARL por la
+    // carpeta). El líder solo ve los aprendices de los que es líder; los totales
+    // por unidad los lee del resumen sin PII (sena_config/resumen_publico).
+    function senaStaff() { return interno() && (isAnalista() || isCoord() || isAdmin()); }
+    match /aprendices/{id} {
+      allow read: if senaStaff()
+        || (interno() && isGH())
+        || (interno() && resource.data.lider_uid == request.auth.uid);
+      allow create: if senaStaff() && nuevoConAuditoria();
+      allow update: if senaStaff() && preservaCreador();
+      allow delete: if false;
+      // Bitácora de observaciones, seguimientos, cambios y terminaciones:
+      // solo se agrega (no se edita ni se borra).
+      match /historial/{h} {
+        allow read: if senaStaff() || (interno() && isGH());
+        allow create: if senaStaff() && request.resource.data.creado_por == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+    // Base de instituciones / convenios / programas avalados.
+    match /instituciones/{id} {
+      allow read: if interno();
+      allow create: if senaStaff() && nuevoConAuditoria();
+      allow update: if senaStaff() && preservaCreador();
+      allow delete: if false;
+    }
+    // Configuración del módulo (cuotas, SMMLV, plazos). `general` la editan las
+    // analistas; `resumen_publico` y `alertas_estado` los escribe el servidor.
+    match /sena_config/{id} {
+      allow read: if interno();
+      allow create, update: if senaStaff() && id == 'general'
+        && request.resource.data.actualizado_por == request.auth.uid;
+      allow delete: if false;
+    }
+    // Registros públicos de aprendices (auditoría): solo servidor escribe.
+    match /candidatos/{cid}/registros_aprendiz/{rid} {
+      allow read: if senaStaff();
+      allow write: if false;
     }
 
     // Default deny

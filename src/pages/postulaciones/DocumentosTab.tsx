@@ -2,7 +2,7 @@ import { useMemo, useState, type ChangeEvent } from 'react';
 import { Timestamp } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage';
-import { Check, FileText, FolderOpen, Mail, Upload, X } from 'lucide-react';
+import { Check, FileText, FolderOpen, GraduationCap, Mail, Upload, X } from 'lucide-react';
 import { storage, functions } from '../../lib/firebase';
 import { MB, mensajeErrorSubida, prepararArchivo } from '../../utils/archivos';
 import { useColeccion } from '../../hooks/useColeccion';
@@ -34,6 +34,12 @@ import { cn } from '../../utils/cn';
 
 interface Props {
   postulacion: PostulacionDoc;
+  /**
+   * Módulo SENA: true si la postulación es de un aprendiz (marca de la
+   * postulación o de su vacante). Usa la variante de la carpeta para aprendices.
+   * Si no se pasa, se toma `postulacion.es_aprendiz`.
+   */
+  esAprendiz?: boolean;
 }
 
 const ESTADO_LABEL: Record<EstadoDocumento, string> = {
@@ -50,7 +56,9 @@ const ESTADO_TONO: Record<EstadoDocumento, PillTono> = {
   no_aplica: 'neutral',
 };
 
-export function DocumentosTab({ postulacion }: Props) {
+export function DocumentosTab({ postulacion, esAprendiz: esAprendizProp }: Props) {
+  const esAprendiz = esAprendizProp === true || postulacion.es_aprendiz === true;
+  const movimientoInterno = !!postulacion.movimiento_interno;
   const { docs } = useColeccion<DocumentoCandidatoDoc>('documentos_candidato', {
     filtros: [['postulacion_id', '==', postulacion.id]],
   });
@@ -81,10 +89,10 @@ export function DocumentosTab({ postulacion }: Props) {
   // por correo (los candidatos no tienen acceso a la plataforma).
   const docsParaCandidato = useMemo(
     () =>
-      catalogoCarpetaPara(!!postulacion.movimiento_interno).filter((c) => c.aporta_candidato)
+      catalogoCarpetaPara(movimientoInterno, esAprendiz).filter((c) => c.aporta_candidato)
         .filter((c) => (docsPorClave.get(c.clave)?.estado ?? 'pendiente') === 'pendiente')
         .map((c) => c.nombre + (c.opcional ? ' (si aplica)' : '')),
-    [docsPorClave],
+    [docsPorClave, movimientoInterno, esAprendiz],
   );
 
   async function enviarListado() {
@@ -115,9 +123,10 @@ export function DocumentosTab({ postulacion }: Props) {
   const comp = useMemo(
     () =>
       calcularCompletitudCarpeta((clave) => docsPorClave.get(clave)?.estado, {
-        movimientoInterno: !!postulacion.movimiento_interno,
+        movimientoInterno,
+        esAprendiz,
       }),
-    [docsPorClave],
+    [docsPorClave, movimientoInterno, esAprendiz],
   );
   const verificadosObligatorios = comp.cyd.listos;
   const totalReq = comp.cyd.total;
@@ -174,6 +183,7 @@ export function DocumentosTab({ postulacion }: Props) {
                 <p className="text-[10px] font-bold tracking-[0.10em] uppercase text-text-muted">
                   Carpeta digital del integrante · paso 10
                 </p>
+                {esAprendiz && <Pill tono="info">Aprendiz</Pill>}
               </div>
               <p className="text-[18px] font-semibold tracking-[-0.012em] text-text-strong mt-1">
                 Formato DGH-F-04 v5
@@ -211,6 +221,17 @@ export function DocumentosTab({ postulacion }: Props) {
             style={{ width: `${porcentaje}%` }}
           />
         </div>
+
+        {/* Módulo SENA: la carpeta del aprendiz usa su propia variante del checklist. */}
+        {esAprendiz && (
+          <div className="mt-4 rounded-md bg-info-50/60 border border-info-500/20 px-3.5 py-2.5 flex items-start gap-2">
+            <GraduationCap size={14} strokeWidth={1.75} className="text-info-700 mt-0.5 shrink-0" />
+            <p className="text-[12px] text-text-body">
+              Aprendiz: el registro en aprendizaje y la carta de aval los puede subir el aprendiz
+              desde su portal o el equipo de Atracción. No aplican certificaciones laborales.
+            </p>
+          </div>
+        )}
 
         {/* Enviar al candidato el listado de documentos que debe aportar.
             Los candidatos no tienen acceso a la plataforma → se piden por correo. */}
@@ -256,7 +277,7 @@ export function DocumentosTab({ postulacion }: Props) {
 
       {/* Secciones */}
       {secciones.map((seccion) => {
-        const itemsSeccion = catalogoCarpetaPara(!!postulacion.movimiento_interno).filter(
+        const itemsSeccion = catalogoCarpetaPara(movimientoInterno, esAprendiz).filter(
           (c) => c.seccion === seccion,
         );
         const verifSeccion = itemsSeccion.filter(

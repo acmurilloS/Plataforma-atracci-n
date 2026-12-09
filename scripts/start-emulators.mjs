@@ -46,7 +46,11 @@ const JDK_HOME = resolve(process.cwd(), 'functions', '.jdk21', 'jdk-21.0.10+7');
 const env = { ...process.env };
 if (existsSync(resolve(JDK_HOME, 'bin', process.platform === 'win32' ? 'java.exe' : 'java'))) {
   env.JAVA_HOME = JDK_HOME;
-  env.PATH = `${resolve(JDK_HOME, 'bin')}${delimiter}${env.PATH ?? ''}`;
+  // En Windows (PowerShell/cmd) la variable se llama `Path`; la copia de
+  // process.env es un objeto normal y distingue mayúsculas, así que `env.PATH`
+  // saldría vacío y el hijo perdería node/npx. Se usa la clave real.
+  const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+  env[pathKey] = `${resolve(JDK_HOME, 'bin')}${delimiter}${env[pathKey] ?? ''}`;
   process.stdout.write(`☕ Usando JDK portátil: ${JDK_HOME}\n`);
 } else {
   process.stdout.write(

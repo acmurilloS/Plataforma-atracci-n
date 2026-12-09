@@ -263,6 +263,27 @@ export interface VacanteDoc extends Omit<VacanteInput, 'fecha_entrevista_propues
   correo_cultura_destinatario?: string | null;
   correo_cultura_error?: string | null;
   correo_cultura_error_en?: Timestamp | null;
+  /**
+   * Módulo SENA: la vacante es una SOLICITUD DE APRENDIZ. Opcional (las vacantes
+   * viejas no lo tienen). Las listas/tableros generales de Atracción NO muestran
+   * estas vacantes (viven en la pestaña SENA): filtrar en cliente con
+   * `!v.es_aprendiz` — nunca con un `!=` de Firestore (descarta los docs sin el campo).
+   */
+  es_aprendiz?: boolean;
+  tipo_aprendiz?: 'sena' | 'universitario';
+  etapa_aprendiz?: 'lectiva' | 'productiva' | 'cualquiera';
+  programa_aprendiz?: string;
+  nivel_formacion?: string;
+  duracion_meses_aprendiz?: number | null;
+  motivo_aprendiz?: 'reemplazo' | 'cupo_nuevo' | 'compensacion';
+  reemplaza_aprendiz_id?: string;
+  funciones_aprendiz?: string;
+  fecha_inicio_deseada?: string;
+  salario_lectiva?: number;
+  salario_productiva?: number;
+  empresa_servicio_codigo?: string;
+  empresa_servicio_nombre?: string;
+  cupo_cubre?: string;
 }
 
 export type EstadoRelojLider = 'corriendo' | 'detenido' | 'pausada' | 'bloqueado';

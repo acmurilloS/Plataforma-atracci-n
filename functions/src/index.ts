@@ -152,6 +152,27 @@ export { aceptarCondicionesLaborales } from './condiciones/aceptarCondicionesLab
 // Carta de bienvenida: envío al candidato con el PDF adjunto (#4b, reu 18-ago).
 export { enviarCartaBienvenida } from './cartas/enviarCartaBienvenida';
 
+// ── Módulo SENA (aprendices) · docs/modulo-sena.md ──
+export { crearSolicitudAprendiz, editarSolicitudAprendiz, listarLideresSena } from './sena/solicitudes';
+export { contextoRegistroAprendiz, registrarAprendizPostulante } from './sena/registro';
+export {
+  registrarTutorPortal,
+  enviarDocsInstitucionPortal,
+  enviarDocsInstitucion,
+} from './sena/portalCallables';
+export {
+  onPostulacionAprendizMarca,
+  onPostulacionAprendizContratado,
+  onDocContratacionAprendiz,
+  onAprendizResumen,
+  onConfigSenaResumen,
+} from './sena/triggers';
+export {
+  enviarRecordatorioReemplazoAprendiz,
+  alertasSena,
+  correrAlertasSenaCallable,
+} from './sena/alertas';
+
 // ── API pública v1 (reu DOTATRACK 06-oct-2026) ─────────────────────────────
 // `api` atiende https://ptm-atraccion.web.app/api/v1/* (hosting reescribe /api/**).
 // Las callables api* son la administración (solo admin): integraciones, llaves y registro.

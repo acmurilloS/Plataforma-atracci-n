@@ -83,11 +83,19 @@ export default function SeguimientoPage() {
     return [];
   }, [rol, user]);
 
-  const { docs: vacantes, cargando, error } = useColeccion<VacanteDoc>('vacantes', {
+  const {
+    docs: vacantesTodas,
+    cargando,
+    error,
+  } = useColeccion<VacanteDoc>('vacantes', {
     filtros: filtrosRol,
     orden: ['creado_en', 'desc'],
     limit: 200,
   });
+  // Módulo SENA: el seguimiento general NO muestra solicitudes de aprendiz (viven
+  // en la pestaña SENA). Filtro en cliente: un `!=` de Firestore descartaría las
+  // vacantes viejas que no tienen el campo.
+  const vacantes = useMemo(() => vacantesTodas.filter((v) => !v.es_aprendiz), [vacantesTodas]);
 
   // Candidatos en curso por vacante (servidor) → fase real de cada una.
   const ids = useMemo(() => vacantes.map((v) => v.id), [vacantes]);

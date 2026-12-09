@@ -45,9 +45,11 @@ export default function MisUnidadesPage() {
   });
 
   // Orden en cliente (evita exigir índice compuesto in + orderBy): más recientes primero.
+  // Módulo SENA: sin solicitudes de aprendiz (viven en la pestaña SENA). Filtro en
+  // cliente: un `!=` de Firestore descartaría las vacantes viejas sin el campo.
   const ordenadas = useMemo(
     () =>
-      [...vacantes].sort(
+      vacantes.filter((v) => !v.es_aprendiz).sort(
         (a, b) => (b.creado_en?.toMillis() ?? 0) - (a.creado_en?.toMillis() ?? 0),
       ),
     [vacantes],

@@ -31,7 +31,6 @@ import { FolderCheck } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { mensajeErrorFuncion } from '../../utils/errores';
 import {
-  CATALOGO_DOCUMENTOS_CARPETA,
   ESTADOS_TERMINALES_SIN_CONTRATO,
   SECCIONES_LABEL,
   calcularCompletitudCarpeta,
@@ -101,10 +100,14 @@ interface ProcesoDotacion {
   id: string;
   perfilamiento?: { herramientas_requeridas?: { dotacion?: boolean } };
 }
-/** Mínimo de la vacante: su cargo, para la lista de cargos con dotación del catálogo. */
+/**
+ * Mínimo de la vacante: su cargo, para la lista de cargos con dotación del
+ * catálogo, y la marca de aprendiz (módulo SENA) para la variante de la carpeta.
+ */
 interface VacanteCargo {
   id: string;
   cargo_id?: string;
+  es_aprendiz?: boolean;
 }
 
 const ESTADO_TONO: Record<string, PillTono> = {
@@ -190,6 +193,12 @@ export default function CarpetasPage() {
     () => new Map(vacantes.map((v) => [v.id, String(v.cargo_id ?? '')])),
     [vacantes],
   );
+  // Módulo SENA: vacantes de aprendiz (red de seguridad si la postulación aún no
+  // tiene copiada la marca `es_aprendiz`; la vacante es la fuente de verdad).
+  const vacantesAprendiz = useMemo(
+    () => new Set(vacantes.filter((v) => v.es_aprendiz === true).map((v) => v.id)),
+    [vacantes],
+  );
   const idsCargosDotacion = useMemo(
     () => new Set(cargosConDotacion.map((c) => c.id)),
     [cargosConDotacion],
@@ -271,19 +280,26 @@ export default function CarpetasPage() {
    * Si un obligatorio no tiene doc o está en estado != verificado/no_aplica,
    * cuenta como faltante.
    */
-  function calcularCompletitud(postulacionId: string) {
+  function calcularCompletitud(postulacionId: string, vacanteId?: string) {
     const docs = docsPorPostulacion.get(postulacionId) ?? [];
     const docsPorClave = new Map(docs.map((d) => [d.clave, d]));
     // Completitud en DOS niveles (CyD gobierna, GH aparte) con la regla ÚNICA
     // compartida (verificado | no_aplica = listo) — la MISMA que usa DocumentosTab,
     // para que la carpeta no salga 100% en una pantalla y 50% en otra (reu 18-ago).
     // Movimiento interno (reu Karen sep-2026): solo cuenta el reporte de novedad.
-    const movimientoInterno = !!postPorId.get(postulacionId)?.movimiento_interno;
+    const post = postPorId.get(postulacionId);
+    const movimientoInterno = !!post?.movimiento_interno;
+    // Módulo SENA: carpeta de aprendiz → variante del checklist.
+    const esAprendiz =
+      post?.es_aprendiz === true ||
+      vacantesAprendiz.has(String(vacanteId || post?.vacante_id || ''));
     const comp = calcularCompletitudCarpeta((clave) => docsPorClave.get(clave)?.estado, {
       movimientoInterno,
+      esAprendiz,
     });
     return {
       movimientoInterno,
+      esAprendiz,
       // Compat con el resto de la pantalla: verificados/total/porcentaje = CyD.
       verificados: comp.cyd.listos,
       total: comp.cyd.total,
@@ -556,14 +572,14 @@ export default function CarpetasPage() {
       <div className="space-y-4">
         {(soloListasGH
           ? carpetasVisibles.filter((c) => {
-              const comp = calcularCompletitud(c.postulacion_id);
+              const comp = calcularCompletitud(c.postulacion_id, c.vacante_id);
               return comp.porcentaje === 100 && comp.gh.porcentaje < 100;
             })
           : carpetasVisibles
         ).map((c) => {
           const tono = ESTADO_TONO[c.estado] ?? 'neutral';
           const info = resolverInfo(c);
-          const completitud = calcularCompletitud(c.postulacion_id);
+          const completitud = calcularCompletitud(c.postulacion_id, c.vacante_id);
           const post = postPorId.get(c.postulacion_id) as unknown as Record<string, unknown> | undefined;
           const consentimientosFirmados = [
             {
@@ -638,9 +654,12 @@ export default function CarpetasPage() {
                     )}
                   </p>
                 </div>
-                <Pill tono={tono} dot>
-                  {c.estado.replace(/_/g, ' ')}
-                </Pill>
+                <div className="flex items-center gap-1.5">
+                  {completitud.esAprendiz && <Pill tono="info">Aprendiz</Pill>}
+                  <Pill tono={tono} dot>
+                    {c.estado.replace(/_/g, ' ')}
+                  </Pill>
+                </div>
               </div>
 
               {/* Progreso · dos niveles (BUG 2): CyD (Atracción) gobierna; GH aparte */}
@@ -697,7 +716,7 @@ export default function CarpetasPage() {
                   <FileText size={13} strokeWidth={1.75} className="text-text-subtle" />
                   {abierta
                     ? 'Ocultar detalle de documentos'
-                    : `Ver detalle de los ${CATALOGO_DOCUMENTOS_CARPETA.length} documentos`}
+                    : `Ver detalle de los ${catalogoCarpetaPara(false, completitud.esAprendiz).length} documentos`}
                 </span>
                 <ChevronDown
                   size={14}
@@ -713,9 +732,10 @@ export default function CarpetasPage() {
               {abierta && (
                 <div className="space-y-5 mt-4">
                   {SECCIONES.map((sec) => {
-                    const items = catalogoCarpetaPara(completitud.movimientoInterno).filter(
-                      (d) => d.seccion === sec,
-                    );
+                    const items = catalogoCarpetaPara(
+                      completitud.movimientoInterno,
+                      completitud.esAprendiz,
+                    ).filter((d) => d.seccion === sec);
                     return (
                       <div key={sec}>
                         <p className="text-[10px] font-bold tracking-[0.10em] uppercase text-text-muted mb-2">

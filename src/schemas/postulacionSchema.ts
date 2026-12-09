@@ -239,4 +239,12 @@ export interface PostulacionDoc extends PostulacionInput, CamposAuditoria {
     marcado_en: Timestamp;
     marcado_por: string;
   } | null;
+  /**
+   * Módulo SENA: la postulación pertenece a una solicitud de APRENDIZ. La marca
+   * vive en la vacante (`es_aprendiz`) y la copia un trigger; puede faltar un
+   * momento en postulaciones nuevas/viejas (la vacante es la fuente de verdad).
+   */
+  es_aprendiz?: boolean;
+  /** Tutor del aprendiz en la institución (lo registra el aprendiz en su portal). */
+  aprendiz_tutor?: { nombre: string; telefono: string; correo: string } | null;
 }

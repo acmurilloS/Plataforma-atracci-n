@@ -6,7 +6,7 @@ import { tokenVigente } from './tokenVigente';
 import { asegurarPortalEscribible } from './portalEscribible';
 import { verificarCedula } from './verificarCedula';
 import { urlPortalDocValida } from './urlPortalDocValida';
-import { CLAVES_APORTA_CANDIDATO, ITEM_POR_CLAVE } from '../documentos/catalogoCarpeta';
+import { CLAVES_APORTA_CANDIDATO_TODAS, ITEM_POR_CLAVE } from '../documentos/catalogoCarpeta';
 
 /** Un archivo dentro de un ítem que admite varios (espeja ArchivoCarpeta del front). */
 export interface ArchivoPortal {
@@ -72,7 +72,7 @@ export const registrarDocumentoCarpetaPortal = onCall({ region: 'us-central1' },
 
   if (!token) throw new HttpsError('invalid-argument', 'Falta token.');
   if (!/^[A-Za-z0-9]{8,12}$/.test(token)) throw new HttpsError('not-found', 'Token inválido.');
-  if (!clave || !CLAVES_APORTA_CANDIDATO.includes(clave)) {
+  if (!clave || !CLAVES_APORTA_CANDIDATO_TODAS.includes(clave)) {
     throw new HttpsError('invalid-argument', 'Documento no válido para el candidato.');
   }
   if (!nombreArchivo) throw new HttpsError('invalid-argument', 'Falta el nombre del archivo.');

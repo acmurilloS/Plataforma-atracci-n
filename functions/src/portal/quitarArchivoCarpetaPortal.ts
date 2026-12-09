@@ -5,7 +5,7 @@ import { db } from '../utils/admin';
 import { tokenVigente } from './tokenVigente';
 import { asegurarPortalEscribible } from './portalEscribible';
 import { verificarCedula } from './verificarCedula';
-import { CLAVES_APORTA_CANDIDATO } from '../documentos/catalogoCarpeta';
+import { CLAVES_APORTA_CANDIDATO_TODAS } from '../documentos/catalogoCarpeta';
 import { archivosDe } from './registrarDocumentoCarpetaPortal';
 
 /**
@@ -27,7 +27,7 @@ export const quitarArchivoCarpetaPortal = onCall({ region: 'us-central1' }, asyn
 
   if (!token) throw new HttpsError('invalid-argument', 'Falta token.');
   if (!/^[A-Za-z0-9]{8,12}$/.test(token)) throw new HttpsError('not-found', 'Token inválido.');
-  if (!clave || !CLAVES_APORTA_CANDIDATO.includes(clave)) {
+  if (!clave || !CLAVES_APORTA_CANDIDATO_TODAS.includes(clave)) {
     throw new HttpsError('invalid-argument', 'Documento no válido para el candidato.');
   }
   if (!url) throw new HttpsError('invalid-argument', 'Falta el archivo a quitar.');

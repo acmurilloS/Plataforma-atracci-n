@@ -1082,7 +1082,12 @@ export default function PostulacionDetallePage() {
           />
         )}
         {tabActivo === 'referencias' && <ReferenciasTab postulacion={post} />}
-        {tabActivo === 'documentos' && <DocumentosTab postulacion={post} />}
+        {tabActivo === 'documentos' && (
+          <DocumentosTab
+            postulacion={post}
+            esAprendiz={post.es_aprendiz === true || vacante?.es_aprendiz === true}
+          />
+        )}
         {tabActivo === 'informe' && <InformeTab postulacion={post} />}
         {tabActivo === 'diligencia' && <DebidaDiligenciaTab postulacion={post} />}
         {tabActivo === 'datos básicos' && <DatosBasicosTab postulacion={post} />}

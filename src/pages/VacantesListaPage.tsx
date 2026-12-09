@@ -84,12 +84,19 @@ export default function VacantesListaPage() {
   const [busqueda, setBusqueda] = useState('');
 
   useEffect(() => {
-    const q = query(collection(db, 'vacantes'), orderBy('creado_en', 'desc'), limit(100));
+    // 150 (antes 100): las solicitudes de aprendiz se descartan abajo en cliente y
+    // no deben quitarle cupo a las vacantes normales del listado.
+    const q = query(collection(db, 'vacantes'), orderBy('creado_en', 'desc'), limit(150));
     return onSnapshot(
       q,
       (snap) => {
+        // Módulo SENA: las solicitudes de aprendiz viven en su propia pestaña; el
+        // listado general no las muestra. Filtro en cliente (un `!=` de Firestore
+        // descartaría las vacantes viejas que no tienen el campo).
         setVacantes(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VacanteDoc, 'id'>) })),
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<VacanteDoc, 'id'>) }))
+            .filter((v) => !v.es_aprendiz),
         );
         setCargando(false);
       },

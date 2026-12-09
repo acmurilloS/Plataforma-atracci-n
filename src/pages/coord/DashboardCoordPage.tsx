@@ -104,14 +104,23 @@ const VENTANAS: { valor: VentanaTiempos; etiqueta: string }[] = [
 ];
 
 export default function DashboardCoordPage() {
-  const { docs: vacantes, cargando } = useColeccion<VacanteDoc>('vacantes', {
+  const { docs: vacantesTodas, cargando } = useColeccion<VacanteDoc>('vacantes', {
     orden: ['creado_en', 'desc'],
     limit: 500,
   });
-  const { docs: postulaciones } = useColeccion<PostulacionDoc>('postulaciones', {
+  const { docs: postulacionesTodas } = useColeccion<PostulacionDoc>('postulaciones', {
     orden: ['fecha_postulacion', 'desc'],
     limit: 5000,
   });
+  // Módulo SENA: el tablero general de Atracción NO cuenta aprendices (viven en
+  // la pestaña SENA). Filtro en cliente: un `!=` de Firestore descartaría las
+  // vacantes viejas sin el campo. Las postulaciones se descartan por su marca o
+  // por la de su vacante (la vacante es la fuente de verdad).
+  const vacantes = useMemo(() => vacantesTodas.filter((v) => !v.es_aprendiz), [vacantesTodas]);
+  const postulaciones = useMemo(() => {
+    const idsAprendiz = new Set(vacantesTodas.filter((v) => v.es_aprendiz).map((v) => v.id));
+    return postulacionesTodas.filter((p) => !p.es_aprendiz && !idsAprendiz.has(p.vacante_id));
+  }, [vacantesTodas, postulacionesTodas]);
 
   const festivos = useFestivosTodos();
 

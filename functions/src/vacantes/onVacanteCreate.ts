@@ -47,6 +47,11 @@ export const onVacanteCreate = onDocumentCreated(
     if (!snap) return;
     const data = snap.data();
 
+    // Solicitudes de aprendiz (módulo SENA): las crea `crearSolicitudAprendiz` con
+    // su consecutivo AP-XX-n y su propio aviso a las analistas; no pasan por GH ni
+    // por Cultura (Guía Karen: las analistas tienen el 100% del control).
+    if (data.es_aprendiz === true) return;
+
     if (typeof data.consecutivo === 'string' && data.consecutivo.length > 0) {
       return;
     }

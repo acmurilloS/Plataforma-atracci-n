@@ -8,6 +8,7 @@ import {
   ROLES_CARPETAS,
   ROLES_EXAMENES,
   ROLES_MIS_VACANTES,
+  ROLES_MIS_APRENDICES,
   ROLES_MIS_UNIDADES,
   ROLES_NUEVA_VACANTE,
   ROLES_PERFILAMIENTO,
@@ -15,6 +16,8 @@ import {
   ROLES_POSTULACION_DETALLE,
   ROLES_PROCESO,
   ROLES_SEGUIMIENTO,
+  ROLES_SENA,
+  ROLES_SOLICITUD_APRENDIZ,
   ROLES_TICKETS,
   ROLES_VACANTES_ABIERTAS,
   ROLES_VACANTES_LISTA,
@@ -50,6 +53,10 @@ import SolicitudIntegrantePage from './pages/vacantes/SolicitudIntegrantePage';
 import ReferenciasPdfPage from './pages/postulaciones/ReferenciasPdfPage';
 import PoolPage from './pages/pool/PoolPage';
 import VacantesAbiertasPage from './pages/internos/VacantesAbiertasPage';
+import PanelSenaPage from './pages/sena/PanelSenaPage';
+import SolicitudAprendizPage from './pages/sena/SolicitudAprendizPage';
+import MisAprendicesPage from './pages/sena/MisAprendicesPage';
+import RegistroAprendizPage from './pages/sena/RegistroAprendizPage';
 
 // Quién puede abrir cada ruta vive en UNA sola fuente (src/utils/accesoRutas.ts),
 // compartida con el gating de LINKS de cada página. Así no vuelven a aparecer
@@ -111,6 +118,7 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/carreras/:id" element={<CarreraPublicaPage />} />
           <Route path="/portal/:token" element={<PortalCandidatoPage />} />
+          <Route path="/aprendices/registro" element={<RegistroAprendizPage />} />
           <Route element={<AppShell />}>
             <Route path="/" element={<InicioRedirect />} />
             <Route
@@ -306,6 +314,30 @@ export default function App() {
               element={
                 <ProtectedRoute roles={ROLES_VACANTES_ABIERTAS}>
                   <VacantesAbiertasPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/sena"
+              element={
+                <ProtectedRoute roles={ROLES_SENA}>
+                  <PanelSenaPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/sena/solicitud"
+              element={
+                <ProtectedRoute roles={ROLES_SOLICITUD_APRENDIZ}>
+                  <SolicitudAprendizPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/mis-aprendices"
+              element={
+                <ProtectedRoute roles={ROLES_MIS_APRENDICES}>
+                  <MisAprendicesPage />
                 </ProtectedRoute>
               }
             />

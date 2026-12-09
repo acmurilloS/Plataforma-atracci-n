@@ -8,7 +8,9 @@ import { ipBloqueada, registrarFalloIp } from './rateLimitIp';
 import { validarTurnstile } from '../security/validarTurnstile';
 import { esContratado, esEstadoFinalizado, faseDeEstado } from './faseProceso';
 import { avisoAplicaTipo, leerAvisoCompromiso, textoAviso } from '../notificaciones/avisoCompromiso';
-import { CLAVES_APORTA_CANDIDATO, ITEM_POR_CLAVE } from '../documentos/catalogoCarpeta';
+import { ITEM_POR_CLAVE, catalogoPara, clavesAportaCandidatoPara } from '../documentos/catalogoCarpeta';
+import { postulacionEsAprendiz } from '../sena/esAprendiz';
+import { datosAprendizPortal, type DatosAprendizPortal } from '../sena/portalAprendiz';
 import { archivosDe } from './registrarDocumentoCarpetaPortal';
 import { cargoRequiereDotacion } from '../dotacion/enviarSolicitudDotacion';
 
@@ -142,6 +144,10 @@ export const resolverPortalToken = onCall(
   // ¿Su cargo lleva dotación? Entonces las tallas de Datos Básicos son obligatorias
   // (DotaTrack 17-nov, A3: sin talla no se puede pedir ni entregar la prenda).
   let requiereDotacion = false;
+  // Módulo SENA: el portal del aprendiz muestra su carpeta propia, su tutor y los
+  // documentos de contratación que sube GH (contrato, ARL, afiliaciones).
+  let esAprendiz = false;
+  let postData: Record<string, unknown> = {};
   let vacanteId = String(t.vacante_id ?? '');
   try {
     if (postulacionId) {
@@ -164,6 +170,8 @@ export const resolverPortalToken = onCall(
         mensajeDescarte = String(pd.mensaje_portal_descarte ?? '').trim();
         movimientoInterno = !!pd.movimiento_interno;
         if (!vacanteId) vacanteId = String(pd.vacante_id ?? '');
+        postData = pd as Record<string, unknown>;
+        esAprendiz = await postulacionEsAprendiz({ ...postData, vacante_id: vacanteId });
         try {
           requiereDotacion = await cargoRequiereDotacion(pd);
         } catch (e) {
@@ -219,9 +227,10 @@ export const resolverPortalToken = onCall(
     });
   }
   // Movimiento interno: GH ya tiene los documentos del empleado → sin slots.
-  const clavesPortal: readonly string[] = movimientoInterno ? [] : CLAVES_APORTA_CANDIDATO;
+  const clavesPortal: readonly string[] = movimientoInterno ? [] : clavesAportaCandidatoPara(esAprendiz);
+  const itemsVariante = new Map(catalogoPara(esAprendiz).map((i) => [i.clave, i]));
   const slots = clavesPortal.map((clave) => {
-    const item = ITEM_POR_CLAVE[clave];
+    const item = itemsVariante.get(clave) ?? ITEM_POR_CLAVE[clave];
     const actual = estadosPorClave[clave];
     // Ítems que admiten varios archivos: el portal necesita la LISTA para poder
     // mostrarlos todos y dejar agregar/quitar (antes solo llegaba un nombre y por
@@ -370,6 +379,20 @@ export const resolverPortalToken = onCall(
     });
   }
 
+  // ── Módulo SENA: tutor, contrato y documentos de contratación ──────────────
+  let aprendiz: DatosAprendizPortal | null = null;
+  if (esAprendiz) {
+    try {
+      aprendiz = datosAprendizPortal({
+        post: postData,
+        estado,
+        docsPorClave: estadosPorClave,
+      });
+    } catch (e) {
+      logger.warn('[portal] no se pudieron armar los datos del aprendiz', { token, e: String(e) });
+    }
+  }
+
   // El candidato NUNCA recibe el estado técnico (revelaría la etapa/causa de un
   // descarte). Solo una `fase` neutra + banderas amables.
   return {
@@ -399,5 +422,7 @@ export const resolverPortalToken = onCall(
     citaciones: { entrevista, examen },
     mensaje_descarte: mensajeDescarte,
     analista_email: analistaEmail,
+    es_aprendiz: esAprendiz,
+    aprendiz,
   };
 });

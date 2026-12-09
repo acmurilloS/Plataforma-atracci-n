@@ -26,3 +26,4 @@ export * from './referidoSchema';
 export * from './novedadVacanteSchema';
 export * from './vacanteResumenSchema';
 export * from './configuracionSchema';
+export * from './senaSchema';

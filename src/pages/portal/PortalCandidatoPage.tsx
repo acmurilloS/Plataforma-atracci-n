@@ -43,6 +43,10 @@ import {
 import { PortalDocumentos, type PortalSlot } from '../../components/portal/PortalDocumentos';
 import { PortalAyuda } from '../../components/portal/PortalAyuda';
 import { TurnstileWidget } from '../../components/portal/TurnstileWidget';
+import {
+  AprendizPortalCard,
+  type DatosAprendizPortal,
+} from '../../components/portal/AprendizPortalCard';
 
 const TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY ?? '').trim();
 
@@ -88,6 +92,13 @@ interface PortalData {
   citaciones: { entrevista: CitaEntrevista | null; examen: CitaExamen | null };
   mensaje_descarte: string;
   analista_email: string;
+  /**
+   * Módulo SENA: el candidato es un APRENDIZ (sus slots ya vienen con la variante
+   * de la carpeta de aprendices). `aprendiz` trae tutor, estado del contrato y
+   * documentos de contratación; puede venir null si el servidor no pudo armarlo.
+   */
+  es_aprendiz?: boolean;
+  aprendiz?: DatosAprendizPortal | null;
 }
 
 interface GateInfo {
@@ -349,6 +360,33 @@ export default function PortalCandidatoPage() {
               </div>
             )}
             <PortalStepper fase={data.fase} />
+            {/* Módulo SENA: contrato de aprendizaje, tutor y envío a la institución. */}
+            {data.es_aprendiz && data.aprendiz && (
+              <AprendizPortalCard
+                token={token ?? ''}
+                cedula={cedula}
+                datos={data.aprendiz}
+                onTutorGuardado={(tutor) =>
+                  setData((d) =>
+                    d && d.aprendiz ? { ...d, aprendiz: { ...d.aprendiz, tutor } } : d,
+                  )
+                }
+                onEnviado={(a, ms) =>
+                  setData((d) =>
+                    d && d.aprendiz
+                      ? {
+                          ...d,
+                          aprendiz: {
+                            ...d.aprendiz,
+                            ultimo_envio_institucion_ms: ms,
+                            ultimo_envio_institucion_a: a,
+                          },
+                        }
+                      : d,
+                  )
+                }
+              />
+            )}
             <PortalCitaciones
               entrevista={data.citaciones.entrevista}
               examen={data.citaciones.examen}
