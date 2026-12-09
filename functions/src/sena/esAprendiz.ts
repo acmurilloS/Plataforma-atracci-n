@@ -3,12 +3,12 @@ import { db } from '../utils/admin';
 /**
  * Módulo SENA · ¿la postulación pertenece a una solicitud de APRENDIZ?
  *
- * La marca vive en la vacante (`es_aprendiz`) y se copia a la postulación
- * (`onPostulacionAprendizMarca`). Como red de seguridad, si la postulación aún
- * no la tiene, se consulta la vacante.
+ * Siempre se decide por la VACANTE (`es_aprendiz`), nunca por la marca de la
+ * postulación: un cliente puede crear postulaciones con cualquier campo, pero no
+ * vacantes de aprendiz (las crea solo `crearSolicitudAprendiz`). La copia en la
+ * postulación es solo para filtros de la interfaz.
  */
 export async function postulacionEsAprendiz(post: Record<string, unknown>): Promise<boolean> {
-  if (post.es_aprendiz === true) return true;
   const vacanteId = String(post.vacante_id ?? '').trim();
   if (!vacanteId) return false;
   try {

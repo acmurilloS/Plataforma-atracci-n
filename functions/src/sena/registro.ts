@@ -69,13 +69,33 @@ function cvUrlValida(url: string): boolean {
     u.hostname === 'firebasestorage.googleapis.com' ||
     (emulador && (u.hostname === '127.0.0.1' || u.hostname === 'localhost'));
   if (!hostOk) return false;
-  const m = u.pathname.match(/\/o\/([^/?]+)$/);
+  const m = u.pathname.match(/\/b\/([^/]+)\/o\/([^/?]+)$/);
   if (!m) return false;
   try {
-    return decodeURIComponent(m[1]).startsWith('cvs/aprendices/');
+    // Solo HV subidas a un bucket de ESTE proyecto (no a otro proyecto de
+    // Firebase). Acepta los dos nombres del bucket por defecto
+    // (<proyecto>.appspot.com y <proyecto>.firebasestorage.app).
+    const bucket = decodeURIComponent(m[1]);
+    const propio = bucketPropio();
+    const proyecto = process.env.GCLOUD_PROJECT ?? '';
+    if ((propio || proyecto) && bucket !== propio && !(proyecto && bucket.startsWith(`${proyecto}.`))) return false;
+    return decodeURIComponent(m[2]).startsWith('cvs/aprendices/');
   } catch {
     return false;
   }
+}
+
+function bucketPropio(): string {
+  try {
+    return String(JSON.parse(process.env.FIREBASE_CONFIG ?? '{}').storageBucket ?? '');
+  } catch {
+    return '';
+  }
+}
+
+/** CC y TI: solo dígitos (1.023.456 → 1023456). Pasaporte, CE, PEP, PPT: letras y dígitos. */
+function normalizarDocumento(tipo: string, raw: string): string {
+  return ['CC', 'TI'].includes(tipo) ? raw.replace(/\D/g, '') : raw.toUpperCase().replace(/[^0-9A-Z]/g, '');
 }
 
 function ipDe(raw: unknown): string {
@@ -155,7 +175,8 @@ export const registrarAprendizPostulante = onCall(
     const nombres = s(d.nombres, 80);
     const apellidos = s(d.apellidos, 80);
     const documentoTipo = s(d.documento_tipo, 5).toUpperCase();
-    const documentoNumero = s(d.documento_numero, 20).replace(/\D/g, '');
+    const documentoRaw = s(d.documento_numero, 20);
+    const documentoNumero = normalizarDocumento(documentoTipo, documentoRaw);
     const email = s(d.email, 160).toLowerCase();
     const telefono = s(d.telefono, 30);
     const ciudad = s(d.ciudad_residencia, 80);
@@ -251,11 +272,13 @@ export const registrarAprendizPostulante = onCall(
     };
 
     // ── Deduplicación por documento ──
-    const existentes = await db.collection('candidatos').where('documento_numero', '==', documentoNumero).get();
-    const canonico =
-      existentes.docs.find((c) => !c.data().duplicado_de && c.data().documento_tipo === documentoTipo) ??
-      existentes.docs.find((c) => !c.data().duplicado_de) ??
-      existentes.docs[0];
+    // Mismo TIPO y mismo número (normalizado, o tal como lo escribió: la landing
+    // general guarda el número sin normalizar). Un CE 1234567 no es la CC 1234567
+    // de otra persona: unirlos mandaría correos del proceso a quien no es.
+    const numeros = [...new Set([documentoNumero, documentoRaw].filter(Boolean))];
+    const existentes = await db.collection('candidatos').where('documento_numero', 'in', numeros).get();
+    const mismoTipo = existentes.docs.filter((c) => s(c.data().documento_tipo, 5).toUpperCase() === documentoTipo || (!c.data().documento_tipo && documentoTipo === 'CC'));
+    const canonico = mismoTipo.find((c) => !c.data().duplicado_de) ?? mismoTipo[0];
 
     let candidatoId: string;
     let candidato: Record<string, unknown>;
@@ -263,27 +286,33 @@ export const registrarAprendizPostulante = onCall(
     if (canonico) {
       candidatoId = canonico.id;
       candidato = canonico.data();
-      // Anti-abuso: una inscripción por persona cada 2 minutos.
+      // Anti-abuso: el perfil se actualiza como mucho cada 2 minutos. Si llegó por
+      // una solicitud, igual sigue para crear la postulación (que se deduplica).
       const ultimo = (candidato.registro_aprendiz_en as Timestamp | undefined)?.toMillis?.() ?? 0;
-      if (Date.now() - ultimo < 120_000) {
-        return { ok: true as const, resultado: viable ? (futuro ? 'bolsa' : vac ? 'postulado' : 'bolsa') : 'no_viable' };
+      const reciente = Date.now() - ultimo < 120_000;
+      if (reciente && !(viable && !futuro && vac)) {
+        return { ok: true as const, resultado: viable ? 'bolsa' : 'no_viable' };
       }
-      // No se pisan los datos de contacto ya validados por el equipo: solo se
-      // completan los vacíos. El perfil de aprendiz se actualiza (lo más reciente).
-      const patch: Record<string, unknown> = {
-        es_aprendiz: true,
-        perfil_aprendiz: perfil,
-        perfil_aprendiz_anterior: candidato.perfil_aprendiz ?? null,
-        bolsa_aprendiz: bolsa,
-        registro_aprendiz_en: ahora,
-        actualizado_en: ahora,
-        actualizado_por: 'registro_aprendices',
-      };
-      if (!s(candidato.email)) patch.email = email;
-      if (!s(candidato.telefono)) patch.telefono = telefono;
-      if (!s(candidato.fuente_hv_url)) patch.fuente_hv_url = cvUrl;
-      if (!candidato.habeas_data) patch.habeas_data = habeasData;
-      await canonico.ref.update(patch);
+      if (!reciente) {
+        // No se pisan los datos de contacto ya validados por el equipo: solo se
+        // completan los vacíos. El perfil de aprendiz se actualiza (lo más reciente).
+        // Un aprendiz ya vinculado no vuelve a la bolsa por registrarse otra vez.
+        const vinculado = (candidato.bolsa_aprendiz as Record<string, unknown> | undefined)?.estado === 'vinculado';
+        const patch: Record<string, unknown> = {
+          es_aprendiz: true,
+          perfil_aprendiz: perfil,
+          perfil_aprendiz_anterior: candidato.perfil_aprendiz ?? null,
+          ...(vinculado ? {} : { bolsa_aprendiz: bolsa }),
+          registro_aprendiz_en: ahora,
+          actualizado_en: ahora,
+          actualizado_por: 'registro_aprendices',
+        };
+        if (!s(candidato.email)) patch.email = email;
+        if (!s(candidato.telefono)) patch.telefono = telefono;
+        if (!s(candidato.fuente_hv_url)) patch.fuente_hv_url = cvUrl;
+        if (!candidato.habeas_data) patch.habeas_data = habeasData;
+        await canonico.ref.update(patch);
+      }
     } else {
       const ref = db.collection('candidatos').doc();
       candidatoId = ref.id;

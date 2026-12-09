@@ -38,21 +38,21 @@ export const onPostulacionAprendizMarca = onDocumentCreated(
     const snap = event.data;
     if (!snap) return;
     const p = snap.data() as Record<string, unknown>;
-    if (p.es_aprendiz === true) {
-      // Ya venía marcada (registro de aprendices / bolsa): solo el candidato.
-    } else {
-      const vacanteId = String(p.vacante_id ?? '').trim();
-      if (!vacanteId) return;
-      const v = await db.collection('vacantes').doc(vacanteId).get();
-      if (v.data()?.es_aprendiz !== true) return;
-      await snap.ref.update({ es_aprendiz: true });
+    // La fuente de verdad es la VACANTE (un cliente no puede crear vacantes de
+    // aprendiz). Una postulación que llegue marcada sin serlo se desmarca.
+    const esAprendiz = await postulacionEsAprendiz(p);
+    if (!esAprendiz) {
+      if (p.es_aprendiz === true) await snap.ref.update({ es_aprendiz: false });
+      return;
     }
+    if (p.es_aprendiz !== true) await snap.ref.update({ es_aprendiz: true });
     const candidatoId = String(p.candidato_id ?? '').trim();
     if (candidatoId) {
+      // update (no set): no crea candidatos fantasma si el id no existe.
       await db
         .collection('candidatos')
         .doc(candidatoId)
-        .set({ es_aprendiz: true }, { merge: true })
+        .update({ es_aprendiz: true })
         .catch((e) => logger.warn('[sena] no se pudo marcar el candidato', { candidatoId, e: String(e) }));
     }
   },
@@ -199,7 +199,9 @@ export const onPostulacionAprendizContratado = onDocumentUpdated(
     };
 
     const batch = db.batch();
-    batch.set(apRef, doc);
+    // create (no set): si el evento llega dos veces, el segundo commit falla
+    // entero y no duplica el historial ni el reemplazo.
+    batch.create(apRef, doc);
     batch.set(apRef.collection('historial').doc(), {
       tipo: 'ingreso',
       texto:
@@ -215,7 +217,10 @@ export const onPostulacionAprendizContratado = onDocumentUpdated(
     if (remId) {
       const remRef = db.collection('aprendices').doc(remId);
       const rem = await remRef.get();
-      if (rem.exists) {
+      const remReemplazo = (rem.data()?.reemplazo ?? {}) as Record<string, unknown>;
+      // Si otro aprendiz ya cubrió ese cupo, no se le cambia la fecha de cobertura.
+      const yaCubiertoPorOtro = remReemplazo.estado === 'cubierto' && !!remReemplazo.aprendiz_id && remReemplazo.aprendiz_id !== apRef.id;
+      if (rem.exists && !yaCubiertoPorOtro) {
         batch.set(
           remRef,
           {
@@ -242,7 +247,12 @@ export const onPostulacionAprendizContratado = onDocumentUpdated(
         });
       }
     }
-    await batch.commit();
+    try {
+      await batch.commit();
+    } catch (e) {
+      if ((e as { code?: number }).code === 6) return; // ALREADY_EXISTS: evento repetido
+      throw e;
+    }
 
     // El candidato sale de la bolsa: ya está vinculado.
     if (candidatoId) {

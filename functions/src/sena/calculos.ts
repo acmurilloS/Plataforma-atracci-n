@@ -41,9 +41,15 @@ export function sumarMesesIso(iso: string, meses: number): string {
   return isoBogota(d);
 }
 
-/** Fin de contrato a partir del ingreso y los meses (día anterior al aniversario). */
+/**
+ * Fin de contrato a partir del ingreso y los meses: el día anterior al
+ * aniversario. Si el aniversario no existe en ese mes (ingreso 31-ago + 6 meses),
+ * el contrato termina el último día del mes (28/29-feb), no un día antes.
+ */
 export function fechaFinContratoIso(ingresoIso: string, meses: number): string {
-  const fin = fechaDesdeIso(sumarMesesIso(ingresoIso, meses));
+  const aniversario = sumarMesesIso(ingresoIso, meses);
+  if (Number(aniversario.slice(8, 10)) < Number(ingresoIso.slice(8, 10))) return aniversario;
+  const fin = fechaDesdeIso(aniversario);
   fin.setUTCDate(fin.getUTCDate() - 1);
   return isoBogota(fin);
 }

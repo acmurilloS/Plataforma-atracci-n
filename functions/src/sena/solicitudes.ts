@@ -1,4 +1,4 @@
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, type DocumentReference, type DocumentSnapshot } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
@@ -137,6 +137,44 @@ function validar(x: DatosSolicitud) {
   }
 }
 
+type LeerDoc = (ref: DocumentReference) => Promise<DocumentSnapshot>;
+
+/**
+ * ¿Se puede abrir (o pasar) una solicitud de reemplazo a este aprendiz? No si su
+ * reemplazo ya se contrató, si quedó como "no requiere", o si otra solicitud
+ * abierta ya lo está reemplazando. `vacantePropia` es la solicitud que se edita
+ * (no cuenta como "otra"). Se usa también dentro de la transacción de creación,
+ * con `leer = tx.get`, para que dos clics seguidos no abran dos solicitudes.
+ */
+async function validarReemplazable(
+  leer: LeerDoc,
+  ap: Record<string, unknown>,
+  vacantePropia: string | null,
+) {
+  const nombre = s(ap.nombre_completo) || 'este aprendiz';
+  const r = (ap.reemplazo ?? {}) as Record<string, unknown>;
+  const estado = s(r.estado, 20);
+  if (estado === 'cubierto') {
+    throw new HttpsError('failed-precondition', `El reemplazo de ${nombre} ya fue contratado.`);
+  }
+  if (estado === 'no_requiere') {
+    throw new HttpsError(
+      'failed-precondition',
+      `${nombre} quedó marcado como "no requiere reemplazo". Si sí se necesita, pídele a Atracción que lo cambie.`,
+    );
+  }
+  const vacPrev = s(r.vacante_id, 80);
+  if (vacPrev && vacPrev !== vacantePropia) {
+    const vp = await leer(db.collection('vacantes').doc(vacPrev));
+    if (vp.exists && !ESTADOS_CERRADOS.includes(String(vp.data()?.estado ?? ''))) {
+      throw new HttpsError(
+        'already-exists',
+        `Ya hay una solicitud abierta para reemplazar a ${nombre} (${String(vp.data()?.consecutivo ?? '')}).`,
+      );
+    }
+  }
+}
+
 /** Campos de la vacante que dependen del tipo / motivo (comunes a crear y editar). */
 function camposVacante(x: DatosSolicitud, salarios: ReturnType<typeof salariosAprendiz>) {
   const cargo = cargoDeAprendiz(x.tipo_aprendiz, x.programa_aprendiz);
@@ -217,18 +255,13 @@ export const crearSolicitudAprendiz = onCall(
       const r = await db.collection('aprendices').doc(x.reemplaza_aprendiz_id).get();
       if (!r.exists) throw new HttpsError('not-found', 'No encontramos al aprendiz que se reemplaza.');
       reemplazado = r.data() ?? {};
-      if (!x.reemplaza_a_nombre) x.reemplaza_a_nombre = s(reemplazado.nombre_completo);
-      const ya = (reemplazado.reemplazo ?? {}) as Record<string, unknown>;
-      const vacPrev = s(ya.vacante_id, 80);
-      if (vacPrev) {
-        const vp = await db.collection('vacantes').doc(vacPrev).get();
-        if (vp.exists && !ESTADOS_CERRADOS.includes(String(vp.data()?.estado ?? ''))) {
-          throw new HttpsError(
-            'already-exists',
-            `Ya hay una solicitud abierta para reemplazar a ${x.reemplaza_a_nombre} (${String(vp.data()?.consecutivo ?? '')}).`,
-          );
-        }
+      // El líder (o gh) solo pide el reemplazo de SUS aprendices; Atracción, de cualquiera.
+      if (!esSena && s(reemplazado.lider_uid, 128) !== uid) {
+        throw new HttpsError('permission-denied', 'Solo puedes pedir el reemplazo de aprendices a tu cargo.');
       }
+      if (!x.reemplaza_a_nombre) x.reemplaza_a_nombre = s(reemplazado.nombre_completo);
+      // Aviso temprano; se vuelve a validar dentro de la transacción.
+      await validarReemplazable((ref) => ref.get(), reemplazado, null);
     }
 
     const cfg = await leerConfigSena();
@@ -239,8 +272,19 @@ export const crearSolicitudAprendiz = onCall(
     const vacRef = db.collection('vacantes').doc();
     const ahora = FieldValue.serverTimestamp();
 
+    const apReemplazadoRef =
+      x.motivo_aprendiz === 'reemplazo' && x.reemplaza_aprendiz_id
+        ? db.collection('aprendices').doc(x.reemplaza_aprendiz_id)
+        : null;
+
     const consecutivo = await db.runTransaction(async (tx) => {
+      // Todas las lecturas antes de cualquier escritura.
       const c = await tx.get(contadorRef);
+      if (apReemplazadoRef) {
+        const a = await tx.get(apReemplazadoRef);
+        if (!a.exists) throw new HttpsError('not-found', 'No encontramos al aprendiz que se reemplaza.');
+        await validarReemplazable((ref) => tx.get(ref), a.data() ?? {}, null);
+      }
       const actual = c.exists ? Number(c.data()?.ultimo_numero ?? 0) : 0;
       const numero = Math.max(actual, cfg.consecutivo_inicial) + 1;
       tx.set(
@@ -326,9 +370,9 @@ export const crearSolicitudAprendiz = onCall(
         actualizado_en: ahora,
         actualizado_por: uid,
       });
-      if (x.motivo_aprendiz === 'reemplazo' && x.reemplaza_aprendiz_id) {
+      if (apReemplazadoRef) {
         tx.set(
-          db.collection('aprendices').doc(x.reemplaza_aprendiz_id),
+          apReemplazadoRef,
           {
             reemplazo: {
               requerido: true,
@@ -508,24 +552,59 @@ export const editarSolicitudAprendiz = onCall({ region: 'us-central1' }, async (
     actualizado_en: FieldValue.serverTimestamp(),
     actualizado_por: uid,
   });
-  // Si ahora reemplaza a otro aprendiz de la lista, su cupo queda "en proceso".
-  if (cambiados.includes('reemplaza_aprendiz_id') && x.motivo_aprendiz === 'reemplazo' && x.reemplaza_aprendiz_id) {
-    const remRef = db.collection('aprendices').doc(x.reemplaza_aprendiz_id);
-    if ((await remRef.get()).exists) {
+  // Aprendiz reemplazado: si la solicitud deja de reemplazar a alguien (cambió de
+  // aprendiz o de motivo), ese cupo vuelve a "pendiente"; el nuevo queda "en
+  // proceso". Si solo cambió el consecutivo, se actualiza en el reemplazado.
+  const consFinal = consecutivoNuevo ?? String(vac.consecutivo ?? '');
+  const prevId = vac.motivo_aprendiz === 'reemplazo' ? s(vac.reemplaza_aprendiz_id, 80) : '';
+  const nuevoId = x.motivo_aprendiz === 'reemplazo' ? x.reemplaza_aprendiz_id : '';
+  const ts = FieldValue.serverTimestamp();
+  const historial = (apRef: DocumentReference, tipo: string, texto: string) =>
+    batch.set(apRef.collection('historial').doc(), {
+      tipo,
+      texto,
+      vacante_id: vacanteId,
+      creado_en: ts,
+      creado_por: uid,
+      creado_por_nombre: actor.nombre || 'Analista',
+    });
+  if (prevId && prevId !== nuevoId) {
+    const prevRef = db.collection('aprendices').doc(prevId);
+    const p = await prevRef.get();
+    const pr = (p.data()?.reemplazo ?? {}) as Record<string, unknown>;
+    if (p.exists && pr.vacante_id === vacanteId && pr.estado === 'en_proceso') {
       batch.set(
-        remRef,
+        prevRef,
         {
-          reemplazo: {
-            requerido: true,
-            estado: 'en_proceso',
-            vacante_id: vacanteId,
-            vacante_consecutivo: consecutivoNuevo ?? String(vac.consecutivo ?? ''),
-          },
-          actualizado_en: FieldValue.serverTimestamp(),
+          reemplazo: { estado: 'pendiente', vacante_id: null, vacante_consecutivo: null },
+          actualizado_en: ts,
           actualizado_por: uid,
         },
         { merge: true },
       );
+      historial(prevRef, 'cambio', `La solicitud ${consFinal} ya no lo reemplaza: su reemplazo queda pendiente.\n${observacion}`);
+    }
+  }
+  if (nuevoId && nuevoId !== prevId) {
+    const nRef = db.collection('aprendices').doc(nuevoId);
+    const n = await nRef.get();
+    if (!n.exists) throw new HttpsError('not-found', 'No encontramos al aprendiz que se reemplaza.');
+    await validarReemplazable((r) => r.get(), n.data() ?? {}, vacanteId);
+    batch.set(
+      nRef,
+      {
+        reemplazo: { requerido: true, estado: 'en_proceso', vacante_id: vacanteId, vacante_consecutivo: consFinal },
+        actualizado_en: ts,
+        actualizado_por: uid,
+      },
+      { merge: true },
+    );
+    historial(nRef, 'reemplazo_solicitado', `La solicitud ${consFinal} ahora es su reemplazo.`);
+  } else if (nuevoId && consecutivoNuevo) {
+    const nRef = db.collection('aprendices').doc(nuevoId);
+    const n = await nRef.get();
+    if (n.exists && (n.data()?.reemplazo ?? {}).vacante_id === vacanteId) {
+      batch.set(nRef, { reemplazo: { vacante_consecutivo: consFinal }, actualizado_en: ts, actualizado_por: uid }, { merge: true });
     }
   }
   await batch.commit();

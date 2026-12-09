@@ -29,16 +29,19 @@ Aprobaciones). Se filtran en el cliente con `!v.es_aprendiz`.
    - Consecutivo `AP-{ET|CU|IG|LT}-n`, con contador global `contadores/AP` que arranca en `consecutivo_inicial`.
    - Nace en estado `aprobada`, sin revisión de GH (`aval_no_requiere`).
    - Si es reemplazo, el aprendiz reemplazado queda con `reemplazo.estado = en_proceso`.
+   - Si es reemplazo, se rechaza la solicitud cuando el reemplazo de ese aprendiz ya se contrató, cuando está marcado "no requiere" o cuando otra solicitud abierta ya lo cubre. Esto se valida dentro de la transacción.
+   - Si es reemplazo, el líder solo puede pedir el reemplazo de sus propios aprendices.
    - Se avisa por correo a las analistas.
 2. **Edición.** Solo Atracción, con `editarSolicitudAprendiz`. Exige una observación.
    - Si cambia la empresa, recalcula el prefijo AP.
+   - Si la solicitud deja de reemplazar a un aprendiz (porque cambió el aprendiz o el motivo), el reemplazo de ese aprendiz vuelve a `pendiente`.
    - Deja novedad y actualiza las postulaciones.
 3. **Registro público.** `registrarAprendizPostulante` decide:
    - **No viable** si la modalidad no es *contrato de aprendizaje* o la persona no está *estudiando*. Recibe un correo de agradecimiento con el texto de Configuración.
    - **Bolsa** si es viable pero inicia en más de `dias_inicio_pronto` días, o si no llegó por una solicitud abierta.
    - **Postulado** si llegó por el enlace de una solicitud abierta.
 
-   Una sola inscripción por persona (dedupe por documento): si ya existía, se actualiza su `perfil_aprendiz` y no se pisan sus datos de contacto. La respuesta nunca dice si la persona ya existía.
+   Una sola inscripción por persona (dedupe por tipo y número de documento; en CC/TI se ignoran puntos y espacios): si ya existía, se actualiza su `perfil_aprendiz` y no se pisan sus datos de contacto. La respuesta nunca dice si la persona ya existía.
 4. **Proceso.** Se usa el pipeline normal de la vacante. La carpeta de un aprendiz:
    - pide *registro en etapa de aprendizaje* y *carta aval*;
    - no pide certificaciones laborales;

@@ -111,18 +111,8 @@ async function enviarDocsCore(args: {
   enviadoPor: string;
 }): Promise<{ enviados: number; adjuntos: boolean }> {
   const { postulacionId, post, para } = args;
-
-  // Anti-abuso: pocos envíos por día y separados en el tiempo.
-  const envio = (post.aprendiz_envio_institucion ?? {}) as Record<string, unknown>;
-  const ultimo = (envio.enviado_en as Timestamp | undefined)?.toMillis?.() ?? 0;
-  if (ultimo && Date.now() - ultimo < MIN_MINUTOS_ENTRE_ENVIOS * 60_000) {
-    throw new HttpsError('resource-exhausted', 'Ya enviaste los documentos hace un momento. Intenta de nuevo en unos minutos.');
-  }
+  const postRef = db.collection('postulaciones').doc(postulacionId);
   const hoy = new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10);
-  const enviosHoy = envio.dia === hoy ? Number(envio.envios_dia ?? 0) : 0;
-  if (enviosHoy >= MAX_ENVIOS_DIA) {
-    throw new HttpsError('resource-exhausted', 'Llegaste al máximo de envíos de hoy. Intenta mañana.');
-  }
 
   const docs = await db
     .collection('documentos_candidato')
@@ -138,6 +128,32 @@ async function enviarDocsCore(args: {
   if (!lista.length) {
     throw new HttpsError('failed-precondition', 'Gestión Humana aún no ha cargado el contrato ni las afiliaciones.');
   }
+
+  // Anti-abuso: pocos envíos por día y separados en el tiempo. El cupo se
+  // RESERVA en una transacción antes de enviar, para que varias llamadas en
+  // paralelo no manden varios correos.
+  const enviosHoy = await db.runTransaction(async (tx) => {
+    const p = await tx.get(postRef);
+    const envio = (p.data()?.aprendiz_envio_institucion ?? {}) as Record<string, unknown>;
+    const ultimo = (envio.enviado_en as Timestamp | undefined)?.toMillis?.() ?? 0;
+    if (ultimo && Date.now() - ultimo < MIN_MINUTOS_ENTRE_ENVIOS * 60_000) {
+      throw new HttpsError('resource-exhausted', 'Ya enviaste los documentos hace un momento. Intenta de nuevo en unos minutos.');
+    }
+    const n = envio.dia === hoy ? Number(envio.envios_dia ?? 0) : 0;
+    if (n >= MAX_ENVIOS_DIA) {
+      throw new HttpsError('resource-exhausted', 'Llegaste al máximo de envíos de hoy. Intenta mañana.');
+    }
+    tx.update(postRef, {
+      aprendiz_envio_institucion: {
+        ...envio,
+        enviado_en: Timestamp.now(),
+        dia: hoy,
+        envios_dia: n + 1,
+        en_curso: true,
+      },
+    });
+    return n + 1;
+  });
 
   // Adjunta los archivos (no expone enlaces permanentes); si algo falla o pesa
   // demasiado, manda los enlaces.
@@ -211,9 +227,10 @@ async function enviarDocsCore(args: {
     por: args.enviadoPor,
     documentos: lista.map((d) => d.clave),
     dia: hoy,
-    envios_dia: enviosHoy + 1,
+    envios_dia: enviosHoy,
+    en_curso: false,
   };
-  await db.collection('postulaciones').doc(postulacionId).update({ aprendiz_envio_institucion: registro });
+  await postRef.update({ aprendiz_envio_institucion: registro });
   const apRef = db.collection('aprendices').doc(idAprendizDePostulacion(postulacionId));
   const ap = await apRef.get();
   if (ap.exists) {

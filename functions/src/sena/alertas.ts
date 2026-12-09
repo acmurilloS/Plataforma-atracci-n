@@ -129,7 +129,7 @@ const TITULOS: Record<ItemAlerta['seccion'], string> = {
   bolsa: 'Bolsa de HV: recontactar',
 };
 
-export async function correrAlertasSena(simular: boolean) {
+export async function correrAlertasSena(simular: boolean, resumenLunes = true) {
   const cfg = await leerConfigSena();
   const festivos = await cargarFestivos();
   const hoy = isoBogota(new Date());
@@ -210,7 +210,9 @@ export async function correrAlertasSena(simular: boolean) {
   // Solo se avisa lo NUEVO (y el lunes, el resumen completo).
   const estadoRef = db.collection('sena_config').doc('alertas_estado');
   const previo = ((await estadoRef.get()).data()?.enviadas ?? {}) as Record<string, string>;
-  const esLunes = new Date(`${hoy}T12:00:00-05:00`).getUTCDay() === 1;
+  // El resumen completo solo lo manda la corrida programada del lunes, no una
+  // corrida manual desde el panel.
+  const esLunes = resumenLunes && new Date(`${hoy}T12:00:00-05:00`).getUTCDay() === 1;
   const nuevos = items.filter((i) => !previo[i.clave]);
   const aEnviar = esLunes ? items : nuevos;
 
@@ -244,7 +246,9 @@ export async function correrAlertasSena(simular: boolean) {
     }
   }
 
-  if (!simular) {
+  // Si había algo que avisar y no salió (no hay correos de analistas
+  // configurados), NO se marca como avisado: saldrá cuando haya a quién.
+  if (!simular && (enviado || !aEnviar.length)) {
     const enviadas: Record<string, string> = {};
     for (const i of items) enviadas[i.clave] = previo[i.clave] ?? hoy; // poda lo que ya no aplica
     await estadoRef.set({ enviadas, actualizado_en: FieldValue.serverTimestamp() });
@@ -287,6 +291,6 @@ export const correrAlertasSenaCallable = onCall(
     const rol = String(req.auth.token.rol ?? '');
     if (!ROLES_SENA.includes(rol)) throw new HttpsError('permission-denied', 'Solo las analistas del módulo SENA.');
     const simular = (req.data as { simular?: boolean } | undefined)?.simular !== false;
-    return correrAlertasSena(simular);
+    return correrAlertasSena(simular, false);
   },
 );

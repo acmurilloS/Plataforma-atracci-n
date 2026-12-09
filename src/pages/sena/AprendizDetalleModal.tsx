@@ -133,9 +133,15 @@ export function AprendizDetalleModal({ fila, onClose, onEditar }: Props) {
         fecha_retiro: term.fecha,
         motivo_retiro: term.motivo,
         observacion_retiro: term.observacion.trim(),
-        reemplazo: term.requiere
-          ? { ...(ap.reemplazo ?? {}), requerido: true, estado: ap.reemplazo?.estado === 'en_proceso' ? 'en_proceso' : 'pendiente' }
-          : { requerido: false, estado: 'no_requiere' },
+        // Si el reemplazo ya se contrató (pasa cuando entra antes de que este
+        // termine), se conserva tal cual: reescribirlo crearía una mora falsa.
+        ...(ap.reemplazo?.estado === 'cubierto'
+          ? {}
+          : {
+              reemplazo: term.requiere
+                ? { ...(ap.reemplazo ?? {}), requerido: true, estado: ap.reemplazo?.estado === 'en_proceso' ? 'en_proceso' : 'pendiente' }
+                : { requerido: false, estado: 'no_requiere' },
+            }),
       });
       await agregarHistorial(
         ap.id,
