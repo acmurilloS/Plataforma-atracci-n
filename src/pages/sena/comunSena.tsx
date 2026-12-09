@@ -93,6 +93,35 @@ export function useLideresSena(habilitado = true) {
   return { lideres, cargando };
 }
 
+export interface AnalistaOpcion {
+  uid: string;
+  nombre: string;
+  email: string;
+}
+
+let cacheAnalistas: AnalistaOpcion[] | null = null;
+
+/** Usuarios que pueden ser analista responsable (callable: las analistas no leen `usuarios`). */
+export function useAnalistasSena(habilitado = true) {
+  const [analistas, setAnalistas] = useState<AnalistaOpcion[]>(cacheAnalistas ?? []);
+  const [cargando, setCargando] = useState(!cacheAnalistas && habilitado);
+  useEffect(() => {
+    if (!habilitado || cacheAnalistas) return;
+    let vivo = true;
+    httpsCallable<unknown, { analistas: AnalistaOpcion[] }>(functions, 'listarAnalistasSena')({})
+      .then((r) => {
+        cacheAnalistas = r.data.analistas;
+        if (vivo) setAnalistas(r.data.analistas);
+      })
+      .catch(() => undefined)
+      .finally(() => vivo && setCargando(false));
+    return () => {
+      vivo = false;
+    };
+  }, [habilitado]);
+  return { analistas, cargando };
+}
+
 export function TabBtn({
   label,
   count,
@@ -212,7 +241,13 @@ export const inputCls =
   'w-full rounded-brand-input border border-slate-300 bg-white px-3 py-2 text-[13px] text-text-strong focus:outline-none focus:border-brand-500 disabled:opacity-60';
 
 export function nombreEmpresaCorto(codigo: string, nombre?: string): string {
-  const m: Record<string, string> = { EQT: 'Equitel', CUM: 'Cumandes', ING: 'Ingenergía', LAP: 'LAP', SLP: 'LAP' };
+  const m: Record<string, string> = {
+    EQT: 'Equitel',
+    CUM: 'Cumandes',
+    ING: 'Ingenergía',
+    LAP: 'Lap Technologies',
+    SLP: 'Lap Technologies',
+  };
   return m[codigo] ?? nombre ?? codigo;
 }
 

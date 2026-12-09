@@ -8,6 +8,8 @@ import {
   APP_URL,
   FROM_SENA,
   ROLES_SENA,
+  type AnalistaSena,
+  type ConfigSena,
   botonHtml,
   correosAlertasSena,
   esc,
@@ -138,6 +140,41 @@ function validar(x: DatosSolicitud) {
 }
 
 type LeerDoc = (ref: DocumentReference) => Promise<DocumentSnapshot>;
+
+// ── Analistas SENA (Karen 09-dic: hoy Catalina y Camila; se cambia en el panel) ──
+
+/** Usuario que puede quedar como analista responsable (mismo criterio que asignarAnalista). */
+async function analistaHabilitada(uid: string): Promise<AnalistaSena | null> {
+  if (!uid) return null;
+  const u = await db.collection('usuarios').doc(uid).get();
+  if (!u.exists) return null;
+  const x = u.data() as Record<string, unknown>;
+  if (x.activo === false) return null;
+  if (!(x.rol === 'analista' || x.asignable_como_analista === true)) return null;
+  const nombre = `${String(x.nombre ?? '').trim()} ${String(x.apellido ?? '').trim()}`.trim();
+  return { uid, nombre: nombre || String(x.email ?? '') || 'Analista', email: String(x.email ?? '').trim() };
+}
+
+/**
+ * Analista para una solicitud nueva: de las analistas SENA configuradas, la que
+ * tenga MENOS solicitudes de aprendiz abiertas (empate: el orden de la lista).
+ * Sin analistas configuradas queda sin asignar, como antes.
+ */
+async function elegirAnalistaSena(cfg: ConfigSena): Promise<AnalistaSena | null> {
+  const habilitadas = (await Promise.all(cfg.analistas_sena.map((a) => analistaHabilitada(a.uid)))).filter(
+    (a): a is AnalistaSena => !!a,
+  );
+  if (habilitadas.length <= 1) return habilitadas[0] ?? null;
+  const abiertas = await db.collection('vacantes').where('es_aprendiz', '==', true).get();
+  const carga = new Map(habilitadas.map((a) => [a.uid, 0]));
+  for (const v of abiertas.docs) {
+    const x = v.data() as Record<string, unknown>;
+    if (ESTADOS_CERRADOS.includes(String(x.estado ?? ''))) continue;
+    const a = String(x.analista_uid ?? '');
+    if (carga.has(a)) carga.set(a, (carga.get(a) ?? 0) + 1);
+  }
+  return habilitadas.reduce((min, a) => ((carga.get(a.uid) ?? 0) < (carga.get(min.uid) ?? 0) ? a : min));
+}
 
 /**
  * ¿Se puede abrir (o pasar) una solicitud de reemplazo a este aprendiz? No si su
@@ -277,6 +314,7 @@ export const crearSolicitudAprendiz = onCall(
         ? db.collection('aprendices').doc(x.reemplaza_aprendiz_id)
         : null;
 
+    const analista = await elegirAnalistaSena(cfg);
     const consecutivo = await db.runTransaction(async (tx) => {
       // Todas las lecturas antes de cualquier escritura.
       const c = await tx.get(contadorRef);
@@ -341,8 +379,16 @@ export const crearSolicitudAprendiz = onCall(
         aval_aprobado_por: 'modulo_sena',
         aval_aprobado_en: ahora,
         proceso_activo_id: null,
-        analista_uid: null,
-        analista_nombre: null,
+        // Se reparte entre las analistas SENA configuradas (o queda sin asignar).
+        analista_uid: analista?.uid ?? null,
+        analista_nombre: analista?.nombre ?? null,
+        ...(analista
+          ? {
+              analista_asignado_por: 'modulo_sena',
+              analista_asignado_en: ahora,
+              analista_primera_asignacion_en: ahora,
+            }
+          : {}),
         cerrada_en: null,
         razon_cierre: null,
         consecutivo: cons,
@@ -361,6 +407,7 @@ export const crearSolicitudAprendiz = onCall(
           `Solicitud de aprendiz creada por ${creador.nombre || 'el usuario'}` +
           (liderUid !== uid ? ` a nombre de ${lider.nombre}` : '') +
           '. Módulo SENA: no requiere revisión de Gestión Humana.' +
+          (analista ? `\nAnalista asignada: ${analista.nombre}.` : '') +
           (x.cupo_cubre ? `\nCupo que cubre: ${x.cupo_cubre}` : ''),
         estado_anterior: null,
         estado_nuevo: 'aprobada',
@@ -370,6 +417,22 @@ export const crearSolicitudAprendiz = onCall(
         actualizado_en: ahora,
         actualizado_por: uid,
       });
+      if (analista) {
+        const notiRef = db.collection('notificaciones').doc();
+        tx.set(notiRef, {
+          destinatario_uid: analista.uid,
+          tipo: 'generica',
+          titulo: 'Te asignaron una solicitud de aprendiz',
+          mensaje: `Quedaste como analista de ${cons} (${x.programa_aprendiz || 'aprendiz'} · ${x.empresa_nombre}).`,
+          link: `/vacantes/${vacRef.id}`,
+          leida: false,
+          leida_en: null,
+          creado_en: ahora,
+          creado_por: uid,
+          actualizado_en: ahora,
+          actualizado_por: uid,
+        });
+      }
       if (apReemplazadoRef) {
         tx.set(
           apReemplazadoRef,
@@ -423,6 +486,7 @@ export const crearSolicitudAprendiz = onCall(
           ['Motivo', x.motivo_aprendiz === 'reemplazo' ? `Reemplazo de ${x.reemplaza_a_nombre}` : x.motivo_aprendiz === 'compensacion' ? 'Compensación de cuota' : 'Cupo nuevo'],
           ['Salario', `${formatearCOP(campos.salario_base)} (${x.etapa_aprendiz === 'lectiva' ? 'lectiva' : 'productiva'})`],
           ['Líder', lider.nombre],
+          ['Analista', analista?.nombre ?? 'Sin asignar'],
         ];
         const tabla = filas
           .map(
@@ -431,7 +495,7 @@ export const crearSolicitudAprendiz = onCall(
           )
           .join('');
         const cuerpo =
-          `<p>Hola equipo,</p><p><strong>${esc(lider.nombre)}</strong> pidió un aprendiz. La solicitud quedó aprobada (no pasa por GH) y lista para asignar analista.</p>` +
+          `<p>Hola equipo,</p><p><strong>${esc(lider.nombre)}</strong> pidió un aprendiz. La solicitud quedó aprobada (no pasa por GH)${analista ? ` y asignada a <strong>${esc(analista.nombre)}</strong>` : ' y lista para asignar analista'}.</p>` +
           `<table style="border-collapse:collapse;font-size:14px;">${tabla}</table>` +
           (x.justificacion ? `<p style="margin-top:14px;"><strong>Observaciones:</strong> ${esc(x.justificacion)}</p>` : '') +
           botonHtml(`${APP_URL}/vacantes/${vacRef.id}`, 'Abrir solicitud');
@@ -650,4 +714,105 @@ export const listarLideresSena = onCall({ region: 'us-central1' }, async (req) =
     }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   return { lideres };
+});
+
+/**
+ * listarAnalistasSena · usuarios que pueden ser analista responsable (rol
+ * analista o habilitados con `asignable_como_analista`). Sirve para elegir en
+ * Configuración quiénes manejan SENA y para reasignar una solicitud.
+ */
+export const listarAnalistasSena = onCall({ region: 'us-central1' }, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Inicia sesión.');
+  const rol = String(req.auth.token.rol ?? '');
+  if (!ROLES_SENA.includes(rol)) throw new HttpsError('permission-denied', 'Solo las analistas del módulo SENA.');
+  const [porRol, habilitados] = await Promise.all([
+    db.collection('usuarios').where('rol', '==', 'analista').get(),
+    db.collection('usuarios').where('asignable_como_analista', '==', true).get(),
+  ]);
+  const vistos = new Map<string, { uid: string; nombre: string; email: string }>();
+  for (const d of [...porRol.docs, ...habilitados.docs]) {
+    const u = d.data() as Record<string, unknown>;
+    if (u.activo === false || vistos.has(d.id)) continue;
+    const nombre = `${String(u.nombre ?? '').trim()} ${String(u.apellido ?? '').trim()}`.trim();
+    vistos.set(d.id, { uid: d.id, nombre: nombre || String(u.email ?? ''), email: String(u.email ?? '').trim() });
+  }
+  const analistas = [...vistos.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  return { analistas };
+});
+
+/**
+ * asignarAnalistaSena · el equipo SENA reasigna la analista de una solicitud de
+ * aprendiz (en el flujo general solo coordinación asigna; en SENA el control es
+ * 100% de las analistas). Deja la novedad y avisa por campana.
+ */
+export const asignarAnalistaSena = onCall({ region: 'us-central1' }, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Inicia sesión.');
+  const uid = req.auth.uid;
+  const rol = String(req.auth.token.rol ?? '');
+  if (!ROLES_SENA.includes(rol)) throw new HttpsError('permission-denied', 'Solo las analistas del módulo SENA.');
+  const vacanteId = s(req.data?.vacante_id, 80);
+  const analistaUid = s(req.data?.analista_uid, 128);
+  if (!vacanteId || !analistaUid) throw new HttpsError('invalid-argument', 'Faltan datos (solicitud o analista).');
+
+  const vacRef = db.collection('vacantes').doc(vacanteId);
+  const vacSnap = await vacRef.get();
+  if (!vacSnap.exists) throw new HttpsError('not-found', 'La solicitud no existe.');
+  const vac = vacSnap.data() as Record<string, unknown>;
+  if (vac.es_aprendiz !== true) throw new HttpsError('failed-precondition', 'Solo para solicitudes de aprendiz.');
+  if (ESTADOS_CERRADOS.includes(String(vac.estado ?? ''))) {
+    throw new HttpsError('failed-precondition', 'La solicitud ya está cerrada.');
+  }
+  const analista = await analistaHabilitada(analistaUid);
+  if (!analista) throw new HttpsError('failed-precondition', 'Ese usuario no está habilitado como analista.');
+  const anteriorNombre = (vac.analista_nombre as string | null) ?? null;
+  if (vac.analista_uid === analista.uid) return { ok: true as const, sin_cambio: true, analista_nombre: analista.nombre };
+
+  const autor = await nombreUsuario(uid);
+  const ahora = FieldValue.serverTimestamp();
+  const batch = db.batch();
+  batch.update(vacRef, {
+    analista_uid: analista.uid,
+    analista_nombre: analista.nombre,
+    analista_asignado_por: uid,
+    analista_asignado_en: ahora,
+    ...(vac.analista_primera_asignacion_en ? {} : { analista_primera_asignacion_en: ahora }),
+    actualizado_por: uid,
+    actualizado_en: ahora,
+  });
+  const novRef = db.collection('vacante_novedades').doc();
+  batch.set(novRef, {
+    id: novRef.id,
+    vacante_id: vacanteId,
+    vacante_consecutivo: String(vac.consecutivo ?? ''),
+    tipo: 'asignacion_analista',
+    motivo: anteriorNombre
+      ? `Analista reasignada: ${anteriorNombre} → ${analista.nombre}.`
+      : `Analista asignada: ${analista.nombre}.`,
+    estado_anterior: null,
+    estado_nuevo: null,
+    registrado_por_nombre: autor.nombre || 'Equipo SENA',
+    creado_en: ahora,
+    creado_por: uid,
+    actualizado_en: ahora,
+    actualizado_por: uid,
+  });
+  if (analista.uid !== uid) {
+    const notiRef = db.collection('notificaciones').doc();
+    batch.set(notiRef, {
+      destinatario_uid: analista.uid,
+      tipo: 'generica',
+      titulo: 'Te asignaron una solicitud de aprendiz',
+      mensaje: `Quedaste como analista de ${String(vac.consecutivo ?? 'una solicitud de aprendiz')}.`,
+      link: `/vacantes/${vacanteId}`,
+      leida: false,
+      leida_en: null,
+      creado_en: ahora,
+      creado_por: uid,
+      actualizado_en: ahora,
+      actualizado_por: uid,
+    });
+  }
+  await batch.commit();
+  logger.info('[sena] analista asignada', { vacanteId, analista: analista.uid, por: uid });
+  return { ok: true as const, analista_nombre: analista.nombre };
 });

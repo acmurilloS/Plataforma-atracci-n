@@ -14,6 +14,7 @@ import {
   correosAlertasSena,
   diasCalendarioEntreIso,
   esc,
+  fechaDesdeIso,
   formatearCOP,
   formatearFechaCorta,
   htmlSena,
@@ -116,7 +117,7 @@ export const enviarRecordatorioReemplazoAprendiz = onCall(
 
 interface ItemAlerta {
   clave: string;
-  seccion: 'mora' | 'plazo' | 'fin' | 'bitacora' | 'convenio' | 'bolsa';
+  seccion: 'mora' | 'plazo' | 'fin' | 'bitacora' | 'convenio' | 'inicio' | 'bolsa';
   texto: string;
 }
 
@@ -126,6 +127,7 @@ const TITULOS: Record<ItemAlerta['seccion'], string> = {
   fin: 'Contratos que terminan pronto sin aviso al líder',
   bitacora: 'Bitácoras / seguimientos por hacer',
   convenio: 'Convenios por vencer',
+  inicio: 'Bolsa de HV: aprendices que pueden iniciar pronto',
   bolsa: 'Bolsa de HV: recontactar',
 };
 
@@ -147,7 +149,7 @@ export async function correrAlertasSena(simular: boolean, resumenLunes = true) {
         items.push({
           clave: `mora:${d.id}`,
           seccion: 'mora',
-          texto: `${nombre} (${emp}): ${r.dias_mora} días en mora · ${formatearCOP(r.costo_mora)} · límite ${formatearFechaCorta(r.fecha_limite)}`,
+          texto: `${nombre} (${emp}): ${r.dias_mora} días en mora (${r.meses_mora} ${r.meses_mora === 1 ? 'mes' : 'meses'} de cobro) · ${formatearCOP(r.costo_mora)} · límite ${formatearFechaCorta(r.fecha_limite)}`,
         });
       } else if (r.dias_habiles_restantes != null && r.dias_habiles_restantes <= 5) {
         items.push({
@@ -190,6 +192,29 @@ export async function correrAlertasSena(simular: boolean, resumenLunes = true) {
         texto: `${String(x.nombre ?? d.id)}: ${dias < 0 ? `venció hace ${-dias} días` : `vence en ${dias} días`} (${formatearFechaCorta(vence)})`,
       });
     }
+  }
+
+  // Aviso de inicio (Karen 09-dic): HV de la bolsa cuya fecha de inicio está a
+  // 90 días y, otra vez, a 30 días. Cada umbral sale una vez (la clave lo lleva).
+  const hastaAviso = isoBogota(new Date(fechaDesdeIso(hoy).getTime() + Math.max(cfg.dias_aviso_inicio, cfg.dias_inicio_pronto) * 86_400_000));
+  const porIniciar = await db
+    .collection('candidatos')
+    .where('bolsa_aprendiz.fecha_disponibilidad', '>=', hoy)
+    .where('bolsa_aprendiz.fecha_disponibilidad', '<=', hastaAviso)
+    .get();
+  for (const d of porIniciar.docs) {
+    const c = d.data() as Record<string, unknown>;
+    const b = (c.bolsa_aprendiz ?? {}) as Record<string, unknown>;
+    if (!['disponible', 'futuro'].includes(String(b.estado ?? ''))) continue;
+    const fecha = String(b.fecha_disponibilidad ?? '');
+    const dias = diasCalendarioEntreIso(hoy, fecha);
+    const umbral = dias <= cfg.dias_inicio_pronto ? cfg.dias_inicio_pronto : cfg.dias_aviso_inicio;
+    const p = (c.perfil_aprendiz ?? {}) as Record<string, unknown>;
+    items.push({
+      clave: `inicio${umbral}:${d.id}:${fecha}`,
+      seccion: 'inicio',
+      texto: `${String(c.nombres ?? '')} ${String(c.apellidos ?? '')} · ${String(p.programa ?? '')} · puede iniciar el ${formatearFechaCorta(fecha)} (en ${dias} días)`,
+    });
   }
 
   const bolsa = await db.collection('candidatos').where('bolsa_aprendiz.proximo_recontacto', '<=', hoy).get();

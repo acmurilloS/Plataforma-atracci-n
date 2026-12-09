@@ -53,6 +53,8 @@ export function ResumenTab({ filas, cfg, hoy, onAbrir }: Props) {
   const activosUniv = activos.length - activosSena;
   const enMora = filas.filter((f) => f.rem.en_mora);
   const costoMora = enMora.reduce((s, f) => s + f.rem.costo_mora, 0);
+  // El SENA cobra MENSUAL por cada aprendiz que falte (Karen 09-dic): 1 SMMLV/mes.
+  const costoMensual = enMora.length * cfg.smmlv;
   const terminan = activos.filter((f) => f.terminaPronto);
   const sinAviso = terminan.filter((f) => !f.ap.recordatorio_reemplazo_enviado_en);
   const porVencer = filas.filter(
@@ -91,6 +93,7 @@ export function ResumenTab({ filas, cfg, hoy, onAbrir }: Props) {
           faltan: Math.max(0, total - act.length),
           cuposUniv: q.cupos_universitarios,
           univAbiertos: Math.max(0, q.cupos_universitarios - univ),
+          moraAprendices: mora.length,
           moraDias: mora.reduce((s, f) => s + f.rem.dias_mora, 0),
           moraCosto: mora.reduce((s, f) => s + f.rem.costo_mora, 0),
           tramo: total > 0 ? tramoCumplimiento(aps.map((f) => f.ap), total, hoy) : null,
@@ -101,13 +104,6 @@ export function ResumenTab({ filas, cfg, hoy, onAbrir }: Props) {
 
   const totalCuota = porEmpresa.reduce((s, e) => s + e.total, 0);
   const faltanTotal = porEmpresa.reduce((s, e) => s + e.faltan, 0);
-
-  const cuposUnidad = useMemo(() => {
-    return Object.entries(cfg.cupos_universitarios_unidad).map(([uid, c]) => {
-      const ocupados = activos.filter((f) => f.ap.unidad_id === uid && f.ap.tipo_aprendiz === 'universitario').length;
-      return { uid, ...c, ocupados, abiertos: Math.max(0, c.cupos - ocupados) };
-    });
-  }, [cfg.cupos_universitarios_unidad, activos]);
 
   const tetris = filas.filter(
     (f) =>
@@ -137,7 +133,7 @@ export function ResumenTab({ filas, cfg, hoy, onAbrir }: Props) {
         <KpiCard
           eyebrow="En mora con el SENA"
           valor={enMora.length}
-          caption={enMora.length ? `${formatearCOP(costoMora)} acumulado` : 'Sin moras'}
+          caption={enMora.length ? `${formatearCOP(costoMensual)} al mes · ${formatearCOP(costoMora)} acumulado` : 'Sin moras'}
           icono={<Wallet size={18} />}
           tono={enMora.length ? 'danger' : 'success'}
         />
@@ -152,7 +148,7 @@ export function ResumenTab({ filas, cfg, hoy, onAbrir }: Props) {
 
       <Seccion
         titulo="Cuota por empresa"
-        descripcion="La cuota incluye la compensación por moras. Cumplimiento calculado día a día con los aprendices activos contra la cuota actual (últimos 2 años)."
+        descripcion="La cuota incluye la compensación por moras; los cupos universitarios son parte de la cuota. Mora: 1 SMMLV por cada mes, por aprendiz no reemplazado a tiempo (cada mes iniciado cuenta). Cumplimiento calculado día a día con los aprendices activos contra la cuota actual (últimos 2 años)."
       >
         <Tabla>
           <thead>
@@ -195,13 +191,13 @@ export function ResumenTab({ filas, cfg, hoy, onAbrir }: Props) {
                       )}
                     </>
                   ) : (
-                    <span className="text-text-muted">—</span>
+                    <span className="text-text-muted">No tiene</span>
                   )}
                 </td>
                 <td className={tdCls}>
                   {e.moraDias ? (
                     <span className="text-danger-700">
-                      {e.moraDias} días · {formatearCOP(e.moraCosto)}
+                      {e.moraAprendices} {e.moraAprendices === 1 ? 'aprendiz' : 'aprendices'} · {e.moraDias} días · {formatearCOP(e.moraCosto)}
                     </span>
                   ) : (
                     <span className="text-text-muted">—</span>
@@ -238,7 +234,7 @@ export function ResumenTab({ filas, cfg, hoy, onAbrir }: Props) {
               icono={<AlertTriangle size={15} className="text-danger-600" />}
               items={enMora.map((f) => ({
                 f,
-                txt: `${f.rem.dias_mora} días · ${formatearCOP(f.rem.costo_mora)} · límite ${fechaCorta(f.rem.fecha_limite)}`,
+                txt: `${f.rem.dias_mora} días (${f.rem.meses_mora} ${f.rem.meses_mora === 1 ? 'mes' : 'meses'} de cobro) · ${formatearCOP(f.rem.costo_mora)} · límite ${fechaCorta(f.rem.fecha_limite)}`,
               }))}
               onAbrir={onAbrir}
             />
@@ -264,35 +260,6 @@ export function ResumenTab({ filas, cfg, hoy, onAbrir }: Props) {
               onAbrir={onAbrir}
             />
           </div>
-        </Seccion>
-      )}
-
-      {cuposUnidad.length > 0 && (
-        <Seccion titulo="Cupos universitarios por unidad">
-          <Tabla>
-            <thead>
-              <tr>
-                <th className={thCls}>Unidad</th>
-                <th className={thCls}>Empresa</th>
-                <th className={thCls}>Cupos</th>
-                <th className={thCls}>Ocupados</th>
-                <th className={thCls}>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {cuposUnidad.map((c) => (
-                <tr key={c.uid}>
-                  <td className={tdCls}>{c.unidad_nombre}</td>
-                  <td className={tdCls}>{nombreEmpresaCorto(c.empresa_codigo)}</td>
-                  <td className={tdCls}>{c.cupos}</td>
-                  <td className={tdCls}>{c.ocupados}</td>
-                  <td className={tdCls}>
-                    {c.abiertos ? <Pill tono="success">{c.abiertos} abiertos</Pill> : <Pill tono="neutral">Cerrado</Pill>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Tabla>
         </Seccion>
       )}
 

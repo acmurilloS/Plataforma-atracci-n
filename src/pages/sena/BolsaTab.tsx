@@ -133,8 +133,8 @@ export function BolsaTab({ cfg, hoy }: { cfg: ConfigSenaDoc; hoy: string }) {
       </div>
       <p className="text-[12px] text-text-muted">
         Solo es viable el contrato de aprendizaje estando en formación; a los demás les llegó un correo de agradecimiento automático. Quienes no pueden
-        iniciar en los próximos {cfg.dias_inicio_pronto} días quedan "más adelante" y te avisamos cada {cfg.meses_recontacto_bolsa} meses para
-        recontactarlos.
+        iniciar en los próximos {cfg.dias_inicio_pronto} días quedan "más adelante": te avisamos cuando les falten {cfg.dias_aviso_inicio} y{' '}
+        {cfg.dias_inicio_pronto} días para poder iniciar, y cada {cfg.meses_recontacto_bolsa} meses para recontactarlos.
       </p>
 
       <Tabla>
@@ -274,7 +274,7 @@ function BolsaDetalleModal({ cand, onClose, cfg, hoy }: { cand: CandAprendiz | n
           <Dato t="Documento" v={`${cand.documento_tipo ?? ''} ${cand.documento_numero ?? ''}`} />
           <Dato t="Contacto" v={[cand.email, cand.telefono].filter(Boolean).join(' · ')} />
           <Dato t="Institución" v={`${p?.institucion_nombre ?? '—'}${p?.ficha ? ` · ficha ${p.ficha}` : ''}`} />
-          <Dato t="Estado de formación / etapa" v={`${p ? ESTADO_FORMACION_LABEL[p.estado_formacion] ?? '' : ''}${p?.etapa ? ` · ${p.etapa}` : ''}`} />
+          <Dato t="Estado de formación / etapa" v={`${p ? ESTADO_FORMACION_LABEL[p.estado_formacion] ?? '' : ''}${p?.etapa ? ` · etapa ${p.etapa}` : ''}`} />
           <Dato t="Modalidad" v={p ? MODALIDAD_LABEL[p.modalidad] ?? p.modalidad : '—'} />
           <Dato t="Disponible desde" v={fechaCorta(p?.fecha_disponibilidad)} />
           <Dato t="Instructor" v={p?.instructor ? `${p.instructor.nombre} · ${p.instructor.telefono} · ${p.instructor.correo}` : '—'} />

@@ -1,15 +1,70 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { httpsCallable } from 'firebase/functions';
 import { Copy, ExternalLink, GraduationCap, Pencil } from 'lucide-react';
 import { Button, Card, Pill } from '../../components/brand';
+import { functions } from '../../lib/firebase';
 import { useAuth } from '../../hooks/useAuth';
 import { useColeccion } from '../../hooks/useColeccion';
 import type { VacanteDoc } from '../../schemas';
 import { ETAPA_LABEL, MOTIVO_SOLICITUD_LABEL, NIVEL_FORMACION_LABEL, TIPO_APRENDIZ_LABEL, type AprendizDoc } from '../../schemas/senaSchema';
 import { ROLES_SENA } from '../../utils/accesoRutas';
+import { mensajeErrorFuncion } from '../../utils/errores';
 import { formatearCOP } from '../../utils/moneda';
 import { fechaCorta } from '../../utils/sena';
 import { EditarSolicitudModal, linkRegistroAprendiz } from './SolicitudesTab';
+import { inputCls, useAnalistasSena } from './comunSena';
+
+/**
+ * Analista de la solicitud: en SENA la reasigna el propio equipo (no solo
+ * coordinación), entre las usuarias habilitadas como analista.
+ */
+function AsignarAnalistaSena({ vacante }: { vacante: VacanteDoc }) {
+  const { analistas, cargando } = useAnalistasSena();
+  const [sel, setSel] = useState(vacante.analista_uid ?? '');
+  const [guardando, setGuardando] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+
+  async function asignar() {
+    if (!sel || sel === vacante.analista_uid) return;
+    setGuardando(true);
+    setMsg(null);
+    try {
+      const r = await httpsCallable<unknown, { analista_nombre: string }>(functions, 'asignarAnalistaSena')({
+        vacante_id: vacante.id,
+        analista_uid: sel,
+      });
+      setMsg({ ok: true, t: `Analista asignada: ${r.data.analista_nombre}.` });
+    } catch (e) {
+      setMsg({ ok: false, t: mensajeErrorFuncion(e, 'No se pudo asignar la analista.') });
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <div className="mt-5 border-t border-slate-100 pt-4 flex flex-wrap items-end gap-2 print:hidden">
+      <label className="block">
+        <span className="block text-[10px] font-bold uppercase tracking-[0.10em] text-text-muted mb-1">Analista SENA</span>
+        <select className={`${inputCls} w-64`} value={sel} onChange={(e) => setSel(e.target.value)} disabled={cargando}>
+          <option value="">{cargando ? 'Cargando…' : 'Sin asignar'}</option>
+          {vacante.analista_uid && !analistas.some((a) => a.uid === vacante.analista_uid) && (
+            <option value={vacante.analista_uid}>{vacante.analista_nombre ?? 'Analista actual'}</option>
+          )}
+          {analistas.map((a) => (
+            <option key={a.uid} value={a.uid}>
+              {a.nombre}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Button size="small" variant="neutral-secondary" onClick={asignar} loading={guardando} disabled={!sel || sel === vacante.analista_uid}>
+        {vacante.analista_uid ? 'Reasignar' : 'Asignar'}
+      </Button>
+      {msg && <span className={`text-[11px] ${msg.ok ? 'text-success-700' : 'text-danger-700'}`}>{msg.t}</span>}
+    </div>
+  );
+}
 
 function Dato({ label, valor }: { label: string; valor: string | null | undefined }) {
   return (
@@ -89,6 +144,7 @@ export function TarjetaSolicitudAprendiz({ vacante }: { vacante: VacanteDoc }) {
             <Dato label="Funciones" valor={vacante.funciones_aprendiz} />
           </div>
         )}
+        {esSena && abierta && <AsignarAnalistaSena vacante={vacante} />}
         <p className="mt-5 text-[12px] text-text-muted leading-[1.5]">
           Las solicitudes de aprendiz no pasan por la revisión de GH. Los postulantes llegan por el formulario de
           registro de aprendices o desde la bolsa del Panel SENA; al contratar, el aprendiz se crea solo en el panel.

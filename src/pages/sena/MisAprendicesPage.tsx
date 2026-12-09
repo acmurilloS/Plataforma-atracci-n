@@ -16,7 +16,7 @@ import {
   type ResumenPublicoSena,
 } from '../../schemas/senaSchema';
 import { configConDefaults, etapaHoy, fechaCorta, hoyIso, sumarMesesIso } from '../../utils/sena';
-import { Aviso, Seccion, Tabla, tdCls, thCls } from './comunSena';
+import { Aviso, Seccion, Tabla, nombreEmpresaCorto, tdCls, thCls } from './comunSena';
 
 const ESTADO_SOLICITUD: Record<string, { txt: string; tono: PillTono }> = {
   aprobada: { txt: 'Recibida por Atracción', tono: 'brand' },
@@ -74,10 +74,13 @@ export default function MisAprendicesPage() {
     return [...s];
   }, [perfil?.unidad_id, aprendices]);
   const enUnidades = misUnidades.reduce((n, u) => n + (resumen?.unidades?.[u]?.activos ?? 0), 0);
-  const cuposUniv = misUnidades
-    .map((u) => ({ id: u, ...(resumen?.cupos_universitarios_unidad?.[u] ?? null) }))
-    .filter((c) => 'cupos' in c && c.cupos != null) as { id: string; unidad_nombre: string; cupos: number; abiertos: number; ocupados: number }[];
-  const cuposAbiertos = cuposUniv.reduce((n, c) => n + c.abiertos, 0);
+  // Cupos universitarios: son POR EMPRESA (Karen 09-dic). El líder ve todas,
+  // porque Atracción puede contratar por una empresa y asignar a otra unidad.
+  const cuposUniv = Object.entries(resumen?.empresas ?? {})
+    .map(([cod, e]) => ({ cod, nombre: nombreEmpresaCorto(cod), cupos: e.cupos_universitarios, abiertos: e.cupos_universitarios_abiertos }))
+    .sort((a, b) => b.cupos - a.cupos || a.nombre.localeCompare(b.nombre, 'es'));
+  const conCupo = cuposUniv.filter((c) => c.cupos > 0);
+  const cuposAbiertos = conCupo.reduce((n, c) => n + c.abiertos, 0);
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-12 space-y-10">
@@ -101,8 +104,12 @@ export default function MisAprendicesPage() {
         <KpiCard eyebrow="Aprendices en mi unidad" valor={enUnidades || activos.length} caption="Incluye los de otros líderes de la unidad" icono={<GraduationCap size={18} />} tono="neutral" />
         <KpiCard
           eyebrow="Cupos universitarios abiertos"
-          valor={cuposUniv.length ? cuposAbiertos : '—'}
-          caption={cuposUniv.length ? cuposUniv.map((c) => `${c.unidad_nombre}: ${c.abiertos}/${c.cupos}`).join(' · ') : 'Tu unidad no tiene cupos asignados'}
+          valor={conCupo.length ? cuposAbiertos : '—'}
+          caption={
+            conCupo.length
+              ? cuposUniv.map((c) => (c.cupos ? `${c.nombre}: ${c.abiertos} de ${c.cupos}` : `${c.nombre}: no tiene`)).join(' · ')
+              : 'Aún no hay cupos universitarios configurados'
+          }
           icono={<GraduationCap size={18} />}
           tono={cuposAbiertos ? 'success' : 'neutral'}
         />

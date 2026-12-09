@@ -8,7 +8,7 @@ import { Button, Card, Pill } from '../../components/brand';
 import { TurnstileWidget } from '../../components/portal/TurnstileWidget';
 import { auth, functions, storage } from '../../lib/firebase';
 import { asegurarSesionAnonima } from '../../lib/sesionAnonima';
-import { ESTADO_FORMACION_LABEL, ETAPA_LABEL, MODALIDAD_LABEL, NIVEL_FORMACION_LABEL, TIPO_APRENDIZ_LABEL } from '../../schemas/senaSchema';
+import { ETAPA_LABEL, MODALIDAD_LABEL, NIVEL_FORMACION_LABEL, TIPO_APRENDIZ_LABEL } from '../../schemas/senaSchema';
 import { MB, mensajeErrorSubida, prepararArchivo } from '../../utils/archivos';
 import { mensajeErrorFuncion } from '../../utils/errores';
 import { cn } from '../../utils/cn';
@@ -350,21 +350,22 @@ export default function RegistroAprendizPage() {
               <Campo label="Ficha / código">
                 <input className={inputCls} value={form.ficha} onChange={(e) => set({ ficha: e.target.value })} />
               </Campo>
-              <Campo label="Estado de tu formación *">
-                <select className={inputCls} required value={form.estado_formacion} onChange={(e) => set({ estado_formacion: e.target.value })}>
+              <Campo label="Estado de tu formación *" ayuda="Para el contrato de aprendizaje debes estar estudiando.">
+                <select
+                  className={inputCls}
+                  required
+                  value={form.estado_formacion === 'terminado' ? 'terminado' : form.etapa}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === 'terminado') set({ estado_formacion: 'terminado', etapa: '' });
+                    else if (v) set({ estado_formacion: 'estudiando', etapa: v });
+                    else set({ estado_formacion: '', etapa: '' });
+                  }}
+                >
                   <option value="">Selecciona…</option>
-                  {Object.entries(ESTADO_FORMACION_LABEL).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </Campo>
-              <Campo label="Etapa en la que estás">
-                <select className={inputCls} value={form.etapa} onChange={(e) => set({ etapa: e.target.value })}>
-                  <option value="">Selecciona…</option>
-                  <option value="lectiva">Lectiva</option>
-                  <option value="productiva">Productiva</option>
+                  <option value="lectiva">Estoy en etapa lectiva</option>
+                  <option value="productiva">Estoy en etapa productiva</option>
+                  <option value="terminado">Ya terminé mi formación</option>
                 </select>
               </Campo>
               <Campo label="Modalidad de tu práctica *">

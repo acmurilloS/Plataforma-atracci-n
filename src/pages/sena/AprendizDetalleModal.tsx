@@ -253,7 +253,11 @@ export function AprendizDetalleModal({ fila, onClose, onEditar }: Props) {
           <Pill tono={ap.estado === 'activo' ? 'success' : 'neutral'}>{ESTADO_APRENDIZ_LABEL[ap.estado]}</Pill>
           {fila.etapa && <Pill tono="info">Etapa {fila.etapa}</Pill>}
           {fila.terminaPronto && <Pill tono="warning">Termina pronto</Pill>}
-          {rem.en_mora && <Pill tono="danger">En mora · {rem.dias_mora} días · {formatearCOP(rem.costo_mora)}</Pill>}
+          {rem.en_mora && (
+            <Pill tono="danger">
+              En mora · {rem.dias_mora} días ({rem.meses_mora} {rem.meses_mora === 1 ? 'mes' : 'meses'} de cobro) · {formatearCOP(rem.costo_mora)}
+            </Pill>
+          )}
           {rem.aplica && !rem.cubierto && !rem.en_mora && (
             <Pill tono="warning">Plazo de reemplazo: {fechaCorta(rem.fecha_limite)}</Pill>
           )}

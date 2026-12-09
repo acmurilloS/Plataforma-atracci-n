@@ -137,8 +137,8 @@ export const CATALOGO_DOCUMENTOS_CARPETA: readonly DocumentoCarpetaCatalogo[] = 
     nombre: 'Afiliación Caja de Compensación',
     opcional: false,
     responsable: 'gh',
-    // El aprendiz no cotiza parafiscales: opcional en su carpeta.
-    opcional_aprendiz: true,
+    // También obligatoria para aprendices: con la reforma laboral cotizan y se
+    // afilian a caja (Karen 09-dic).
   },
   {
     clave: 'certificacion_eps',

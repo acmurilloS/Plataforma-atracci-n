@@ -11,7 +11,7 @@ import { useColeccion } from '../../hooks/useColeccion';
 import { useEmpresas, useSedesDeEmpresa, useUnidadesDeSede } from '../../hooks/useCatalogos';
 import { mensajeErrorFuncion } from '../../utils/errores';
 import { formatearCOP } from '../../utils/moneda';
-import { configConDefaults, fechaCorta, salariosAprendiz } from '../../utils/sena';
+import { claveCuotaEmpresa, configConDefaults, fechaCorta, salariosAprendiz } from '../../utils/sena';
 import {
   NIVEL_FORMACION_LABEL,
   type AprendizDoc,
@@ -117,8 +117,8 @@ export default function SolicitudAprendizPage() {
 
   const unidad = unidades.find((u) => u.id === f.unidad_id);
   const infoUnidad = resumen?.unidades?.[f.unidad_id];
-  const cupoUniv = resumen?.cupos_universitarios_unidad?.[f.unidad_id];
-  const infoEmpresa = resumen?.empresas?.[f.empresa_codigo];
+  // Cupos universitarios: por EMPRESA (Karen 09-dic). El resumen usa la clave LAP para Lap Technologies.
+  const infoEmpresa = resumen?.empresas?.[claveCuotaEmpresa(f.empresa_codigo)];
 
   async function enviar() {
     setErr(null);
@@ -246,16 +246,24 @@ export default function SolicitudAprendizPage() {
             </Campo>
           </div>
 
-          {(infoUnidad || cupoUniv || infoEmpresa) && (
+          {(infoUnidad || infoEmpresa) && (
             <p className="text-[12px] text-text-muted">
               {infoUnidad ? `Tu unidad tiene ${infoUnidad.activos} aprendiz(ces) activo(s). ` : ''}
-              {cupoUniv
-                ? cupoUniv.abiertos
-                  ? `Cupos universitarios de la unidad: ${cupoUniv.abiertos} abierto(s) de ${cupoUniv.cupos}. `
-                  : 'La unidad no tiene cupos universitarios abiertos. '
+              {infoEmpresa ? `La empresa tiene ${infoEmpresa.activos} de ${infoEmpresa.cuota} aprendices de su cuota. ` : ''}
+              {infoEmpresa
+                ? infoEmpresa.cupos_universitarios
+                  ? `Cupos universitarios de la empresa: ${infoEmpresa.cupos_universitarios_abiertos} abierto(s) de ${infoEmpresa.cupos_universitarios}.`
+                  : 'Esta empresa no tiene cupos universitarios.'
                 : ''}
-              {infoEmpresa ? `La empresa tiene ${infoEmpresa.activos} de ${infoEmpresa.cuota} aprendices de su cuota.` : ''}
             </p>
+          )}
+          {f.tipo_aprendiz === 'universitario' && infoEmpresa && infoEmpresa.cupos_universitarios_abiertos === 0 && (
+            <Aviso tono="info">
+              {infoEmpresa.cupos_universitarios
+                ? 'Los cupos universitarios de esta empresa están completos.'
+                : 'Esta empresa no tiene cupos universitarios.'}{' '}
+              Puedes enviar la solicitud; el equipo de Atracción revisa si se cubre con otra empresa o como aprendiz SENA.
+            </Aviso>
           )}
 
           {esSena && (

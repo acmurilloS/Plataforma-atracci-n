@@ -68,8 +68,7 @@ export const MODALIDAD_LABEL: Record<string, string> = {
 };
 export const ESTADO_FORMACION_LABEL: Record<string, string> = {
   estudiando: 'Estudiando',
-  por_certificar: 'Por certificar',
-  certificado: 'Certificado',
+  terminado: 'Ya terminó la formación',
 };
 export const NIVEL_FORMACION_LABEL: Record<string, string> = {
   tecnico: 'Técnico',
@@ -224,24 +223,31 @@ export interface CambioCuotaSena {
   por_nombre: string;
 }
 
+/** Analista que maneja SENA (Karen 09-dic: hoy Catalina y Camila; se cambia en Configuración). */
+export interface AnalistaSenaCfg {
+  uid: string;
+  nombre: string;
+  email: string;
+}
+
 export interface ConfigSenaDoc {
   id?: string;
+  /** Cuota por empresa; los cupos universitarios van por EMPRESA (Karen 09-dic). */
   cuotas: Record<string, CuotaEmpresaSena>;
-  cupos_universitarios_unidad: Record<
-    string,
-    { empresa_codigo: string; unidad_nombre: string; cupos: number }
-  >;
   smmlv: number;
   porcentaje_lectiva: number;
   meses_alerta_fin: number;
-  /** Días de plazo para contratar el reemplazo (hábiles salvo que el modo sea calendario). */
+  /** Días HÁBILES (con festivos) para contratar el reemplazo antes de la mora. */
   dias_habiles_reemplazo: number;
-  plazo_reemplazo_calendario: boolean;
   meses_bitacora: number;
   meses_recontacto_bolsa: number;
+  /** Primer aviso de inicio para la bolsa (días antes de la fecha de inicio). */
+  dias_aviso_inicio: number;
+  /** Segundo aviso; quien puede iniciar dentro de este plazo entra directo al proceso. */
   dias_inicio_pronto: number;
   dias_alerta_convenio: number;
-  correos_analistas: string[];
+  /** Reciben las alertas y se les reparten las solicitudes nuevas. */
+  analistas_sena: AnalistaSenaCfg[];
   consecutivo_inicial: number;
   texto_no_viable: string;
   historial_cuotas?: CambioCuotaSena[];
@@ -263,10 +269,6 @@ export interface ResumenPublicoSena {
   unidades: Record<
     string,
     { unidad_nombre: string; empresa_codigo: string; activos: number; universitarios: number }
-  >;
-  cupos_universitarios_unidad: Record<
-    string,
-    { unidad_nombre: string; empresa_codigo: string; cupos: number; ocupados: number; abiertos: number }
   >;
 }
 
@@ -315,21 +317,20 @@ export const CONFIG_SENA_DEFAULT: ConfigSenaDoc = {
     ING: { cuota: 4, compensacion: 0, cupos_universitarios: 1 },
     LAP: { cuota: 2, compensacion: 0, cupos_universitarios: 0 },
   },
-  cupos_universitarios_unidad: {},
   smmlv: 1_750_905,
   porcentaje_lectiva: 75,
   meses_alerta_fin: 3,
   dias_habiles_reemplazo: 20,
-  plazo_reemplazo_calendario: false,
   meses_bitacora: 3,
   meses_recontacto_bolsa: 3,
+  dias_aviso_inicio: 90,
   dias_inicio_pronto: 30,
   dias_alerta_convenio: 60,
-  correos_analistas: [],
+  analistas_sena: [],
   consecutivo_inicial: 202,
   texto_no_viable:
     'Gracias por tu interés en hacer tu práctica con la Organización Equitel. Por ahora solo ' +
-    'vinculamos aprendices bajo la modalidad de contrato de aprendizaje, por lo que en este momento ' +
+    'vinculamos aprendices que estén en formación y bajo la modalidad de contrato de aprendizaje, por lo que en este momento ' +
     'no es viable continuar con tu postulación. Guardamos tus datos y podríamos tenerte en cuenta ' +
     'en el futuro para otros proyectos.',
 };

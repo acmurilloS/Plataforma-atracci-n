@@ -48,7 +48,7 @@ export const CATALOGO_CARPETA: ItemCatalogoCarpeta[] = [
   { clave: 'certificado_discapacidad', seccion: 'generales', nombre: 'Certificado de discapacidad (Secretaría de Salud)', opcional: true, aporta_candidato: false },
   { clave: 'afiliacion_arl', seccion: 'seguridad_social', nombre: 'Afiliación ARL', opcional: false, aporta_candidato: false, responsable: 'gh' },
   { clave: 'afiliacion_eps', seccion: 'seguridad_social', nombre: 'Afiliación EPS', opcional: false, aporta_candidato: false, responsable: 'gh' },
-  { clave: 'afiliacion_caja', seccion: 'seguridad_social', nombre: 'Afiliación Caja de Compensación', opcional: false, aporta_candidato: false, responsable: 'gh', opcional_aprendiz: true },
+  { clave: 'afiliacion_caja', seccion: 'seguridad_social', nombre: 'Afiliación Caja de Compensación', opcional: false, aporta_candidato: false, responsable: 'gh' }, // obligatoria también para aprendices (reforma laboral, Karen 09-dic)
   { clave: 'certificacion_eps', seccion: 'seguridad_social', nombre: 'Certificación de EPS', opcional: true, aporta_candidato: true },
   { clave: 'certificacion_afp', seccion: 'seguridad_social', nombre: 'Certificación de AFP', opcional: true, aporta_candidato: true },
   { clave: 'carta_cesantias', seccion: 'seguridad_social', nombre: 'Carta de Cesantías', opcional: true, aporta_candidato: true },

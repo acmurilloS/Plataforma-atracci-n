@@ -92,15 +92,22 @@ export interface EstadoReemplazoCalc {
   dias_habiles_restantes: number | null;
   en_mora: boolean;
   dias_mora: number;
+  /** Meses que se cobran: el SENA cobra MENSUAL por aprendiz faltante (cada mes iniciado cuenta). */
+  meses_mora: number;
   costo_mora: number;
   cubierto: boolean;
+}
+
+/** Espejo de functions/src/sena/calculos.ts: día 1 de mora = 1 mes de cobro. */
+export function mesesDeMora(diasMora: number): number {
+  return diasMora > 0 ? Math.ceil(diasMora / 30) : 0;
 }
 
 export function estadoReemplazo(
   ap: Pick<AprendizDoc, 'estado' | 'fecha_fin_contrato' | 'fecha_retiro' | 'reemplazo'>,
   hoy: string,
   festivos: Set<string>,
-  cfg: Pick<ConfigSenaDoc, 'dias_habiles_reemplazo' | 'smmlv' | 'plazo_reemplazo_calendario'>,
+  cfg: Pick<ConfigSenaDoc, 'dias_habiles_reemplazo' | 'smmlv'>,
 ): EstadoReemplazoCalc {
   const vacio: EstadoReemplazoCalc = {
     aplica: false,
@@ -109,6 +116,7 @@ export function estadoReemplazo(
     dias_habiles_restantes: null,
     en_mora: false,
     dias_mora: 0,
+    meses_mora: 0,
     costo_mora: 0,
     cubierto: false,
   };
@@ -120,9 +128,7 @@ export function estadoReemplazo(
   if (ap.estado === 'finalizado' || ap.estado === 'retirado') base = retiro ?? fin;
   else if (ap.estado === 'activo' && fin && fin < hoy) base = fin;
   if (!base) return vacio;
-  const limite = cfg.plazo_reemplazo_calendario
-    ? sumarDiasIso(base, cfg.dias_habiles_reemplazo)
-    : sumarDiasHabilesIso(base, cfg.dias_habiles_reemplazo, festivos);
+  const limite = sumarDiasHabilesIso(base, cfg.dias_habiles_reemplazo, festivos);
   const cubierto = rem?.estado === 'cubierto';
   const corte = cubierto ? (esIso(rem?.cubierto_en) ? rem!.cubierto_en! : limite) : hoy;
   const diasMora = corte > limite ? diasCalendarioEntreIso(limite, corte) : 0;
@@ -133,7 +139,8 @@ export function estadoReemplazo(
     dias_habiles_restantes: cubierto ? null : diasHabilesEntreIso(hoy, limite, festivos),
     en_mora: !cubierto && diasMora > 0,
     dias_mora: diasMora,
-    costo_mora: Math.round((diasMora * cfg.smmlv) / 30),
+    meses_mora: mesesDeMora(diasMora),
+    costo_mora: Math.round(mesesDeMora(diasMora) * cfg.smmlv),
     cubierto,
   };
 }
@@ -193,19 +200,23 @@ export function configConDefaults(doc: Partial<ConfigSenaDoc> | null | undefined
     ...CONFIG_SENA_DEFAULT,
     ...d,
     cuotas,
-    cupos_universitarios_unidad: d.cupos_universitarios_unidad ?? {},
     smmlv: num(d.smmlv, CONFIG_SENA_DEFAULT.smmlv),
     porcentaje_lectiva: num(d.porcentaje_lectiva, CONFIG_SENA_DEFAULT.porcentaje_lectiva),
     meses_alerta_fin: num(d.meses_alerta_fin, CONFIG_SENA_DEFAULT.meses_alerta_fin),
     dias_habiles_reemplazo: num(d.dias_habiles_reemplazo, CONFIG_SENA_DEFAULT.dias_habiles_reemplazo),
-    plazo_reemplazo_calendario: d.plazo_reemplazo_calendario === true,
     meses_bitacora: num(d.meses_bitacora, CONFIG_SENA_DEFAULT.meses_bitacora),
     meses_recontacto_bolsa: num(d.meses_recontacto_bolsa, CONFIG_SENA_DEFAULT.meses_recontacto_bolsa),
+    dias_aviso_inicio: num(d.dias_aviso_inicio, CONFIG_SENA_DEFAULT.dias_aviso_inicio),
     dias_inicio_pronto: num(d.dias_inicio_pronto, CONFIG_SENA_DEFAULT.dias_inicio_pronto),
     dias_alerta_convenio: num(d.dias_alerta_convenio, CONFIG_SENA_DEFAULT.dias_alerta_convenio),
-    correos_analistas: Array.isArray(d.correos_analistas) ? d.correos_analistas : [],
+    analistas_sena: Array.isArray(d.analistas_sena) ? d.analistas_sena.filter((a) => a && a.uid) : [],
     texto_no_viable: String(d.texto_no_viable ?? '').trim() || CONFIG_SENA_DEFAULT.texto_no_viable,
   };
+}
+
+/** Lap Technologies es SLP en el catálogo y LAP en la guía: misma empresa (clave LAP). */
+export function claveCuotaEmpresa(codigo: string): string {
+  return codigo === 'SLP' ? 'LAP' : codigo;
 }
 
 /** Cuota total (cuota + compensación) de una empresa; tolera LAP/SLP. */

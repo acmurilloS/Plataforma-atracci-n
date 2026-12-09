@@ -8,12 +8,21 @@ import {
 } from './comun';
 
 /**
+ * Meses de mora que cobra el SENA: el cobro es MENSUAL por cada aprendiz que
+ * falte (Karen 09-dic), así que cada mes que empieza cuenta completo (día 1
+ * de mora = 1 mes). Estimado conservador para prevenir la mora.
+ */
+export function mesesDeMora(diasMora: number): number {
+  return diasMora > 0 ? Math.ceil(diasMora / 30) : 0;
+}
+
+/**
  * Módulo SENA · cálculos de reemplazo y mora (espejo de src/utils/sena.ts).
  *
  * Guía Karen, paso 9: cuando un aprendiz termina (fin de contrato, renuncia,
  * terminación) la empresa tiene N días hábiles (20 por defecto) para contratar
  * el reemplazo; después de ese plazo queda en MORA con el SENA y se muestran los
- * días y el costo (días calendario × SMMLV / 30, configurable).
+ * días y el costo: 1 SMMLV por cada mes de mora (cobro mensual por aprendiz).
  */
 
 export interface EstadoReemplazo {
@@ -26,7 +35,11 @@ export interface EstadoReemplazo {
   /** Días hábiles que faltan hasta el límite (negativo si ya pasó). */
   dias_habiles_restantes: number | null;
   en_mora: boolean;
+  /** Días calendario desde el día siguiente al límite. */
   dias_mora: number;
+  /** Meses que se cobran (cada mes iniciado cuenta completo). */
+  meses_mora: number;
+  /** meses_mora × SMMLV. */
   costo_mora: number;
   cubierto: boolean;
 }
@@ -61,7 +74,7 @@ export function estadoReemplazo(
   ap: Record<string, unknown>,
   hoyIso: string,
   festivos: Set<string>,
-  cfg: Pick<ConfigSena, 'dias_habiles_reemplazo' | 'smmlv' | 'plazo_reemplazo_calendario'>,
+  cfg: Pick<ConfigSena, 'dias_habiles_reemplazo' | 'smmlv'>,
 ): EstadoReemplazo {
   const vacio: EstadoReemplazo = {
     aplica: false,
@@ -70,6 +83,7 @@ export function estadoReemplazo(
     dias_habiles_restantes: null,
     en_mora: false,
     dias_mora: 0,
+    meses_mora: 0,
     costo_mora: 0,
     cubierto: false,
   };
@@ -84,9 +98,7 @@ export function estadoReemplazo(
   else if (estado === 'activo' && fin && fin < hoyIso) base = fin; // venció sin cerrarse
   if (!base) return vacio;
 
-  const limite = cfg.plazo_reemplazo_calendario
-    ? isoBogota(new Date(fechaDesdeIso(base).getTime() + cfg.dias_habiles_reemplazo * 86_400_000))
-    : sumarDiasHabilesIso(base, cfg.dias_habiles_reemplazo, festivos);
+  const limite = sumarDiasHabilesIso(base, cfg.dias_habiles_reemplazo, festivos);
   const cubiertoEn = iso(rem.cubierto_en);
   const cubierto = rem.estado === 'cubierto';
   const corte = cubierto ? cubiertoEn ?? limite : hoyIso;
@@ -98,7 +110,8 @@ export function estadoReemplazo(
     dias_habiles_restantes: cubierto ? null : diasHabilesEntreIso(hoyIso, limite, festivos),
     en_mora: !cubierto && diasMora > 0,
     dias_mora: diasMora,
-    costo_mora: Math.round((diasMora * cfg.smmlv) / 30),
+    meses_mora: mesesDeMora(diasMora),
+    costo_mora: Math.round(mesesDeMora(diasMora) * cfg.smmlv),
     cubierto,
   };
 }

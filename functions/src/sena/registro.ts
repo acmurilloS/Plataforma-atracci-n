@@ -22,8 +22,9 @@ const TURNSTILE_SECRET = defineSecret('TURNSTILE_SECRET');
  * pide la carta de aval. Reglas:
  *  - Solo es viable la modalidad CONTRATO DE APRENDIZAJE y estando en formación:
  *    si no, se le envía automáticamente un correo de agradecimiento.
- *  - Si no puede iniciar pronto, queda en la BOLSA DE HV (se avisa a las
- *    analistas cada N meses para recontactarlo).
+ *  - Si no puede iniciar pronto (30 días), queda en la BOLSA DE HV: se avisa a
+ *    las analistas a los 90 y a los 30 días de su fecha de inicio, y cada N
+ *    meses para recontactarlo.
  *  - Una sola inscripción por persona (deduplica por documento); puede
  *    postularse a otras solicitudes después.
  *
@@ -32,7 +33,12 @@ const TURNSTILE_SECRET = defineSecret('TURNSTILE_SECRET');
  */
 
 export const MODALIDADES = ['contrato_aprendizaje', 'pasantia', 'proyecto_productivo', 'vinculacion_laboral'] as const;
-export const ESTADOS_FORMACION = ['estudiando', 'por_certificar', 'certificado'] as const;
+/**
+ * Estado de formación (Guía, paso 3: "lectiva, productiva; debe estar
+ * estudiando efectivamente, porque muchos se postulan ya certificados").
+ * El formulario pregunta la etapa; quien ya terminó la formación no es viable.
+ */
+export const ESTADOS_FORMACION = ['estudiando', 'terminado'] as const;
 export const NIVELES_FORMACION = ['tecnico', 'tecnologo', 'profesional', 'otro'] as const;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -204,6 +210,9 @@ export const registrarAprendizPostulante = onCall(
     if (!(ESTADOS_FORMACION as readonly string[]).includes(estadoFormacion)) {
       throw new HttpsError('invalid-argument', 'Indica tu estado de formación.');
     }
+    if (estadoFormacion === 'estudiando' && !['lectiva', 'productiva'].includes(etapa)) {
+      throw new HttpsError('invalid-argument', 'Indica si estás en etapa lectiva o productiva.');
+    }
     if (!(MODALIDADES as readonly string[]).includes(modalidad)) {
       throw new HttpsError('invalid-argument', 'Indica la modalidad de tu práctica.');
     }
@@ -232,7 +241,7 @@ export const registrarAprendizPostulante = onCall(
       nivel_formacion: (NIVELES_FORMACION as readonly string[]).includes(nivel) ? nivel : '',
       ficha,
       estado_formacion: estadoFormacion,
-      etapa: ['lectiva', 'productiva'].includes(etapa) ? etapa : '',
+      etapa: estadoFormacion === 'estudiando' && ['lectiva', 'productiva'].includes(etapa) ? etapa : '',
       modalidad,
       fecha_disponibilidad: fechaDisp,
       instructor: contacto(d.instructor),
@@ -255,7 +264,7 @@ export const registrarAprendizPostulante = onCall(
       motivo: !viable
         ? modalidad !== 'contrato_aprendizaje'
           ? `Modalidad: ${modalidad.replace(/_/g, ' ')}`
-          : `Estado de formación: ${estadoFormacion.replace(/_/g, ' ')}`
+          : 'Ya terminó la formación'
         : futuro
           ? `Puede iniciar desde ${fechaDisp}`
           : '',

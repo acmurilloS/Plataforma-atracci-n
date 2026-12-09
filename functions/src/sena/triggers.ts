@@ -14,6 +14,7 @@ import {
   APP_URL,
   FROM_SENA,
   botonHtml,
+  claveCuotaEmpresa,
   esc,
   htmlSena,
   isoBogota,
@@ -345,7 +346,7 @@ export const onDocContratacionAprendiz = onDocumentWritten(
 /**
  * Los líderes no leen la colección `aprendices` completa (solo los suyos), pero
  * su vista muestra cuántos aprendices tiene su unidad y los cupos universitarios
- * abiertos. Este resumen (sin datos personales) lo mantiene el servidor en
+ * abiertos POR EMPRESA (Karen 09-dic: el cupo universitario es por empresa). Este resumen (sin datos personales) lo mantiene el servidor en
  * `sena_config/resumen_publico`.
  */
 export async function recalcularResumenSena(): Promise<void> {
@@ -355,7 +356,7 @@ export async function recalcularResumenSena(): Promise<void> {
   const porUnidad: Record<string, { unidad_nombre: string; empresa_codigo: string; activos: number; universitarios: number }> = {};
   for (const d of snap.docs) {
     const a = d.data() as Record<string, unknown>;
-    const emp = String(a.empresa_codigo ?? '') || 'SIN';
+    const emp = claveCuotaEmpresa(String(a.empresa_codigo ?? '')) || 'SIN';
     const uni = String(a.unidad_id ?? '') || 'SIN';
     const univ = a.tipo_aprendiz === 'universitario';
     porEmpresa[emp] ??= { activos: 0, sena: 0, universitarios: 0 };
@@ -370,11 +371,6 @@ export async function recalcularResumenSena(): Promise<void> {
     };
     porUnidad[uni].activos += 1;
     if (univ) porUnidad[uni].universitarios += 1;
-  }
-  const cuposUnidad: Record<string, { unidad_nombre: string; empresa_codigo: string; cupos: number; ocupados: number; abiertos: number }> = {};
-  for (const [uid, c] of Object.entries(cfg.cupos_universitarios_unidad)) {
-    const ocupados = porUnidad[uid]?.universitarios ?? 0;
-    cuposUnidad[uid] = { ...c, ocupados, abiertos: Math.max(0, c.cupos - ocupados) };
   }
   const empresas: Record<string, unknown> = {};
   const codigos = new Set([...Object.keys(cfg.cuotas), ...Object.keys(porEmpresa)]);
@@ -393,7 +389,6 @@ export async function recalcularResumenSena(): Promise<void> {
   await db.collection('sena_config').doc('resumen_publico').set({
     empresas,
     unidades: porUnidad,
-    cupos_universitarios_unidad: cuposUnidad,
     actualizado_en: FieldValue.serverTimestamp(),
   });
 }
@@ -417,8 +412,7 @@ export const onConfigSenaResumen = onDocumentWritten(
     if (
       a &&
       b &&
-      JSON.stringify(a.cuotas ?? null) === JSON.stringify(b.cuotas ?? null) &&
-      JSON.stringify(a.cupos_universitarios_unidad ?? null) === JSON.stringify(b.cupos_universitarios_unidad ?? null)
+      JSON.stringify(a.cuotas ?? null) === JSON.stringify(b.cuotas ?? null)
     ) {
       return;
     }

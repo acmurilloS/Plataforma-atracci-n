@@ -49,54 +49,75 @@ export interface CuotaEmpresaSena {
   cupos_universitarios: number;
 }
 
-/** Cupos universitarios asignados a una unidad (Guía: abiertos/cerrados por empresa y unidad). */
-export interface CupoUnidadSena {
-  empresa_codigo: string;
-  unidad_nombre: string;
-  cupos: number;
+/** Analista que maneja el módulo SENA (Karen 09-dic: hoy Catalina y Camila; cambia). */
+export interface AnalistaSena {
+  uid: string;
+  nombre: string;
+  email: string;
 }
 
 export interface ConfigSena {
+  /** Cuota por empresa; los cupos universitarios van POR EMPRESA (Karen 09-dic). */
   cuotas: Record<string, CuotaEmpresaSena>;
-  cupos_universitarios_unidad: Record<string, CupoUnidadSena>;
   smmlv: number;
   porcentaje_lectiva: number;
   meses_alerta_fin: number;
+  /** Plazo en días HÁBILES (con festivos) para contratar el reemplazo. */
   dias_habiles_reemplazo: number;
-  /** true: el plazo se cuenta en días CALENDARIO (la hoja usaba +24); false: hábiles con festivos. */
-  plazo_reemplazo_calendario: boolean;
   meses_bitacora: number;
   meses_recontacto_bolsa: number;
-  /** Si el postulante puede iniciar después de estos días, va a la bolsa (no a la vacante). */
+  /**
+   * Aviso de inicio para la bolsa (Karen 09-dic: alertas a los 90 y a los 30
+   * días). `dias_aviso_inicio` es el primer aviso; `dias_inicio_pronto` el
+   * segundo, y además: quien puede iniciar dentro de ese plazo entra directo
+   * al proceso; si inicia después, queda en la bolsa.
+   */
+  dias_aviso_inicio: number;
   dias_inicio_pronto: number;
   dias_alerta_convenio: number;
-  correos_analistas: string[];
+  /** Analistas que manejan SENA: reciben las alertas y se les reparten las solicitudes. */
+  analistas_sena: AnalistaSena[];
   consecutivo_inicial: number;
   texto_no_viable: string;
 }
 
 export const TEXTO_NO_VIABLE_DEFAULT =
   'Gracias por tu interés en hacer tu práctica con la Organización Equitel. Por ahora solo ' +
-  'vinculamos aprendices bajo la modalidad de contrato de aprendizaje, por lo que en este momento ' +
+  'vinculamos aprendices que estén en formación y bajo la modalidad de contrato de aprendizaje, por lo que en este momento ' +
   'no es viable continuar con tu postulación. Guardamos tus datos y podríamos tenerte en cuenta ' +
   'en el futuro para otros proyectos.';
 
+/** Cuotas de la guía de Karen (total 37); universitarios: CUM 4, EQT 3, ING 1, LAP 0. */
+export const CUOTAS_SENA_DEFAULT: Record<string, CuotaEmpresaSena> = {
+  CUM: { cuota: 18, compensacion: 0, cupos_universitarios: 4 },
+  EQT: { cuota: 13, compensacion: 0, cupos_universitarios: 3 },
+  ING: { cuota: 4, compensacion: 0, cupos_universitarios: 1 },
+  LAP: { cuota: 2, compensacion: 0, cupos_universitarios: 0 },
+};
+
 export const CONFIG_SENA_DEFAULT: ConfigSena = {
-  cuotas: {},
-  cupos_universitarios_unidad: {},
+  cuotas: CUOTAS_SENA_DEFAULT,
   smmlv: 1_750_905,
   porcentaje_lectiva: 75,
   meses_alerta_fin: 3,
   dias_habiles_reemplazo: 20,
-  plazo_reemplazo_calendario: false,
   meses_bitacora: 3,
   meses_recontacto_bolsa: 3,
+  dias_aviso_inicio: 90,
   dias_inicio_pronto: 30,
   dias_alerta_convenio: 60,
-  correos_analistas: [],
+  analistas_sena: [],
   consecutivo_inicial: CONSECUTIVO_AP_INICIAL,
   texto_no_viable: TEXTO_NO_VIABLE_DEFAULT,
 };
+
+/**
+ * Lap Technologies aparece en el catálogo como SLP y en la guía/hoja como LAP:
+ * para cuotas y conteos se tratan como la MISMA empresa (clave LAP).
+ */
+export function claveCuotaEmpresa(codigo: string): string {
+  return codigo === 'SLP' ? 'LAP' : codigo;
+}
 
 const num = (v: unknown, def: number) => {
   const n = Number(v);
@@ -106,52 +127,59 @@ const num = (v: unknown, def: number) => {
 export async function leerConfigSena(): Promise<ConfigSena> {
   const snap = await db.collection('sena_config').doc('general').get();
   const d = (snap.data() ?? {}) as Record<string, unknown>;
-  const cuotasRaw = (d.cuotas ?? {}) as Record<string, Record<string, unknown>>;
+  const cuotasRaw = (d.cuotas ?? CUOTAS_SENA_DEFAULT) as Record<string, Record<string, unknown>>;
   const cuotas: Record<string, CuotaEmpresaSena> = {};
   for (const [k, v] of Object.entries(cuotasRaw)) {
-    cuotas[k] = {
+    const clave = claveCuotaEmpresa(k);
+    // Si quedaron las dos claves (LAP y SLP), gana la del catálogo (SLP).
+    if (cuotas[clave] && k !== 'SLP') continue;
+    cuotas[clave] = {
       cuota: num(v?.cuota, 0),
       compensacion: num(v?.compensacion, 0),
       cupos_universitarios: num(v?.cupos_universitarios, 0),
     };
   }
-  const unidadesRaw = (d.cupos_universitarios_unidad ?? {}) as Record<string, Record<string, unknown>>;
-  const cuposUnidad: Record<string, CupoUnidadSena> = {};
-  for (const [k, v] of Object.entries(unidadesRaw)) {
-    cuposUnidad[k] = {
-      empresa_codigo: String(v?.empresa_codigo ?? ''),
-      unidad_nombre: String(v?.unidad_nombre ?? ''),
-      cupos: num(v?.cupos, 0),
-    };
-  }
-  const correos = Array.isArray(d.correos_analistas)
-    ? (d.correos_analistas as unknown[]).map((c) => String(c ?? '').trim()).filter((c) => /@/.test(c))
+  const analistas = Array.isArray(d.analistas_sena)
+    ? (d.analistas_sena as Record<string, unknown>[])
+        .map((a) => ({
+          uid: String(a?.uid ?? '').trim(),
+          nombre: String(a?.nombre ?? '').trim(),
+          email: String(a?.email ?? '').trim().toLowerCase(),
+        }))
+        .filter((a) => a.uid)
     : [];
   return {
     cuotas,
-    cupos_universitarios_unidad: cuposUnidad,
     smmlv: num(d.smmlv, CONFIG_SENA_DEFAULT.smmlv),
     porcentaje_lectiva: num(d.porcentaje_lectiva, CONFIG_SENA_DEFAULT.porcentaje_lectiva),
     meses_alerta_fin: num(d.meses_alerta_fin, CONFIG_SENA_DEFAULT.meses_alerta_fin),
     dias_habiles_reemplazo: num(d.dias_habiles_reemplazo, CONFIG_SENA_DEFAULT.dias_habiles_reemplazo),
-    plazo_reemplazo_calendario: d.plazo_reemplazo_calendario === true,
     meses_bitacora: num(d.meses_bitacora, CONFIG_SENA_DEFAULT.meses_bitacora),
     meses_recontacto_bolsa: num(d.meses_recontacto_bolsa, CONFIG_SENA_DEFAULT.meses_recontacto_bolsa),
+    dias_aviso_inicio: num(d.dias_aviso_inicio, CONFIG_SENA_DEFAULT.dias_aviso_inicio),
     dias_inicio_pronto: num(d.dias_inicio_pronto, CONFIG_SENA_DEFAULT.dias_inicio_pronto),
     dias_alerta_convenio: num(d.dias_alerta_convenio, CONFIG_SENA_DEFAULT.dias_alerta_convenio),
-    correos_analistas: correos,
+    analistas_sena: analistas,
     consecutivo_inicial: num(d.consecutivo_inicial, CONSECUTIVO_AP_INICIAL),
     texto_no_viable: String(d.texto_no_viable ?? '').trim() || TEXTO_NO_VIABLE_DEFAULT,
   };
 }
 
 /**
- * Destinatarios de las alertas del módulo: los correos configurados en el panel
- * SENA; si no hay, las coordinadoras activas (fallback para no perder avisos).
+ * Destinatarios de las alertas del módulo: las analistas SENA configuradas en
+ * el panel; si no hay, las coordinadoras activas (para no perder avisos).
  */
 export async function correosAlertasSena(cfg?: ConfigSena): Promise<string[]> {
   const c = cfg ?? (await leerConfigSena());
-  if (c.correos_analistas.length) return c.correos_analistas;
+  // El correo se toma del usuario (no del texto guardado en la config): así
+  // sigue al día y la config no puede desviar alertas a correos ajenos.
+  const usuarios = await Promise.all(c.analistas_sena.map((a) => db.collection('usuarios').doc(a.uid).get()));
+  const propios = usuarios
+    .map((u) => (u.data() ?? {}) as Record<string, unknown>)
+    .filter((u) => u.activo !== false)
+    .map((u) => String(u.email ?? '').trim())
+    .filter((e) => /@/.test(e));
+  if (propios.length) return [...new Set(propios)];
   const us = await db.collection('usuarios').where('rol', '==', 'coordinador').get();
   return us.docs
     .map((u) => u.data() as Record<string, unknown>)

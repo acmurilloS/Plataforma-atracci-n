@@ -153,7 +153,13 @@ export { aceptarCondicionesLaborales } from './condiciones/aceptarCondicionesLab
 export { enviarCartaBienvenida } from './cartas/enviarCartaBienvenida';
 
 // ── Módulo SENA (aprendices) · docs/modulo-sena.md ──
-export { crearSolicitudAprendiz, editarSolicitudAprendiz, listarLideresSena } from './sena/solicitudes';
+export {
+  asignarAnalistaSena,
+  crearSolicitudAprendiz,
+  editarSolicitudAprendiz,
+  listarAnalistasSena,
+  listarLideresSena,
+} from './sena/solicitudes';
 export { contextoRegistroAprendiz, registrarAprendizPostulante } from './sena/registro';
 export {
   registrarTutorPortal,
