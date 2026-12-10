@@ -276,6 +276,41 @@ caso(G13, 'admin NO reenvía una devuelta desde el cliente', { token: adminTok, 
 caso(G13, 'una publicada sigue avanzando normal (en_proceso)', { token: adminTok, path: 'vacantes/vBor', method: 'update', esperado: 'ALLOW', data: { ...vBor, estado: 'publicada' }, payload: upd('en_proceso') });
 caso(G13, 'aprobada → lista_para_publicar (perfilamiento) sigue igual', { token: analista, path: 'vacantes/vBor', method: 'update', esperado: 'ALLOW', data: { ...vBor, estado: 'aprobada' }, payload: { ...upd('lista_para_publicar'), actualizado_por: 'analista1' } });
 
+const G14 = '14. MÓDULO SENA (aprendices · docs/modulo-sena.md)';
+const apr = { lider_uid: 'lider1', nombres: 'Ana', documento_numero: '1020304050', creado_por: 'analista1', creado_en: 'T0' };
+const aprNuevo = { ...apr, actualizado_por: 'analista1' };
+caso(G14, 'analista lee aprendices', { token: analista, path: 'aprendices/a1', esperado: 'ALLOW', data: apr });
+caso(G14, 'coord lee aprendices', { token: coord, path: 'aprendices/a1', esperado: 'ALLOW', data: apr });
+caso(G14, 'GH lee aprendices (contrato/ARL)', { token: gh, path: 'aprendices/a1', esperado: 'ALLOW', data: apr });
+caso(G14, 'líder lee SU aprendiz', { token: lider, path: 'aprendices/a1', esperado: 'ALLOW', data: apr });
+caso(G14, 'líder NO lee aprendiz ajeno', { token: lider, path: 'aprendices/a2', esperado: 'DENY', data: { ...apr, lider_uid: 'otro' } });
+caso(G14, 'gestor NO lee aprendices', { token: gestor, path: 'aprendices/a1', esperado: 'DENY', data: apr });
+caso(G14, 'talentos NO lee aprendices', { token: talentos, path: 'aprendices/a1', esperado: 'DENY', data: apr });
+caso(G14, 'anónimo NO lee aprendices', { token: ANON, path: 'aprendices/a1', esperado: 'DENY', data: apr });
+caso(G14, 'analista crea aprendiz (con auditoría)', { token: analista, path: 'aprendices/a3', method: 'create', esperado: 'ALLOW', payload: aprNuevo });
+caso(G14, 'GH NO crea aprendices', { token: tok('gh', { uid: 'gh1' }), path: 'aprendices/a3', method: 'create', esperado: 'DENY', payload: { ...aprNuevo, creado_por: 'gh1', actualizado_por: 'gh1' } });
+caso(G14, 'analista edita aprendiz', { token: analista, path: 'aprendices/a1', method: 'update', esperado: 'ALLOW', data: apr, payload: { ...aprNuevo, etapa: 'productiva' } });
+caso(G14, 'líder NO edita su aprendiz', { token: lider, path: 'aprendices/a1', method: 'update', esperado: 'DENY', data: apr, payload: { ...apr, actualizado_por: 'lider1', etapa: 'productiva' } });
+caso(G14, 'nadie borra aprendices (ni coord)', { token: coord, path: 'aprendices/a1', method: 'delete', esperado: 'DENY', data: apr });
+caso(G14, 'analista agrega al historial', { token: analista, path: 'aprendices/a1/historial/h1', method: 'create', esperado: 'ALLOW', payload: { creado_por: 'analista1', tipo: 'observacion' } });
+caso(G14, 'analista NO edita el historial', { token: analista, path: 'aprendices/a1/historial/h1', method: 'update', esperado: 'DENY', data: { creado_por: 'analista1' }, payload: { creado_por: 'analista1', texto: 'x' } });
+caso(G14, 'líder NO lee el historial', { token: lider, path: 'aprendices/a1/historial/h1', esperado: 'DENY', data: { creado_por: 'analista1' } });
+caso(G14, 'líder lee instituciones', { token: lider, path: 'instituciones/i1', esperado: 'ALLOW', data: { nombre: 'SENA' } });
+caso(G14, 'anónimo NO lee instituciones', { token: ANON, path: 'instituciones/i1', esperado: 'DENY', data: { nombre: 'SENA' } });
+caso(G14, 'GH NO crea instituciones', { token: tok('gh', { uid: 'gh1' }), path: 'instituciones/i2', method: 'create', esperado: 'DENY', payload: { nombre: 'X', creado_por: 'gh1', actualizado_por: 'gh1' } });
+caso(G14, 'analista guarda la configuración SENA', { token: analista, path: 'sena_config/general', method: 'update', esperado: 'ALLOW', data: { smmlv: 1 }, payload: { smmlv: 2, actualizado_por: 'analista1' } });
+caso(G14, 'GH NO cambia la configuración SENA', { token: tok('gh', { uid: 'gh1' }), path: 'sena_config/general', method: 'update', esperado: 'DENY', data: { smmlv: 1 }, payload: { smmlv: 2, actualizado_por: 'gh1' } });
+caso(G14, 'analista NO escribe el resumen público (servidor)', { token: analista, path: 'sena_config/resumen_publico', method: 'update', esperado: 'DENY', data: {}, payload: { actualizado_por: 'analista1' } });
+caso(G14, 'líder lee el resumen público (cupos)', { token: lider, path: 'sena_config/resumen_publico', esperado: 'ALLOW', data: { empresas: {} } });
+caso(G14, 'anónimo NO lee la configuración SENA', { token: ANON, path: 'sena_config/general', esperado: 'DENY', data: { smmlv: 1 } });
+caso(G14, 'analista lee registros_aprendiz', { token: analista, path: 'candidatos/c1/registros_aprendiz/r1', esperado: 'ALLOW', data: { estado_formacion: 'estudiando' } });
+caso(G14, 'líder NO lee registros_aprendiz', { token: lider, path: 'candidatos/c1/registros_aprendiz/r1', esperado: 'DENY', data: { estado_formacion: 'estudiando' } });
+caso(G14, 'analista NO escribe registros_aprendiz', { token: analista, path: 'candidatos/c1/registros_aprendiz/r1', method: 'create', esperado: 'DENY', payload: { estado_formacion: 'estudiando' } });
+caso(G14, 'líder NO crea solicitud de aprendiz directo (va por callable)', { token: lider, path: 'vacantes/vNueva', method: 'create', esperado: 'DENY', payload: nueva({ es_aprendiz: true }) });
+const vPub = { ...vBor, estado: 'publicada' };
+caso(G14, 'analista avanza su vacante (control)', { token: analista, path: 'vacantes/vBor', method: 'update', esperado: 'ALLOW', data: vPub, payload: { ...upd('en_proceso'), actualizado_por: 'analista1' } });
+caso(G14, 'analista NO convierte una vacante en aprendiz', { token: analista, path: 'vacantes/vBor', method: 'update', esperado: 'DENY', data: vPub, payload: { ...upd('en_proceso'), actualizado_por: 'analista1', es_aprendiz: true } });
+
 // ── Ejecutar ────────────────────────────────────────────────────────────
 const res = await fetch(`https://firebaserules.googleapis.com/v1/projects/${PROJECT}:test`, {
   method: 'POST',
