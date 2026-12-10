@@ -125,4 +125,6 @@ En **Panel SENA → Aprendices → Importar Excel** se carga el *INDICADOR ATRAC
 - Convierte los prefijos ET/CU/IG/LT en EQT/CUM/ING/LAP.
 - Los `PENDIENTE` quedan finalizados con el reemplazo pendiente, o cubierto si ya tienen integrante. En el indicador esas filas no traen *NOMBRE DEL APRENDIZ*: el aprendiz que terminó está en *Reemplaza a* (el documento, el contacto y las fechas de la fila son suyos; se verificó contra las hojas Indicadores y Seguimiento proceso). La fecha de retiro es *Fecha Contrato Hasta*.
 - Las filas con datos pero sin nombre, o sin empresa, salen en la vista previa como no importables, para completarlas a mano.
+- El líder se busca entre los usuarios (líder, gh, gerente, coordinación, admin). En el indicador viene con el nombre completo y en la plataforma como nombre + apellido, así que casi nunca coincide exacto (0 de 20 con el archivo del 9-dic): se acepta si todas las palabras de uno están en el otro (mínimo 2) y un solo usuario cumple (10 de 20; los otros 10 no comparten más de una palabra con ningún usuario). La vista previa muestra el líder de cada fila y marca los que quedan sin usuario, para asignarlos en Editar.
+- La unidad se busca en el catálogo por nombre; "INGENERGIA X" del indicador equivale a "IG X".
 - Deduplica por documento o nombre y muestra una vista previa antes de guardar.

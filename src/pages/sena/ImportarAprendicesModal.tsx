@@ -39,6 +39,19 @@ function claveCol(s: unknown): string {
   return normalizar(String(s ?? '')).replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+/** Nombre de unidad comparable: en el indicador "INGENERGIA X" es "IG X" en el catálogo. */
+function claveUnidad(s: string): string {
+  return normalizar(s).replace(/\s+/g, ' ').replace(/^ingenergia\b/, 'ig');
+}
+
+/** Palabras de un nombre (sin tildes, minúsculas, sin iniciales sueltas). */
+function palabras(s: string): string[] {
+  return normalizar(s)
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length > 1);
+}
+
 /** Excel serial / Date / texto → 'yyyy-MM-dd'. */
 function aIso(v: unknown, parseSerial: (n: number) => { y: number; m: number; d: number } | null): string | null {
   if (v == null || v === '') return null;
@@ -140,6 +153,23 @@ export function ImportarAprendicesModal({ open, onClose, existentes }: Props) {
       const nombresExist = new Set(existentes.map((a) => normalizar(a.nombre_completo)));
       const vistos = new Set<string>();
       const lideresPorNombre = new Map(lideres.map((l) => [normalizar(l.nombre), l]));
+      const palabrasLideres = lideres.map((l) => ({ l, p: palabras(l.nombre) }));
+      // En el indicador el líder viene con el nombre completo (p. ej. dos nombres
+      // y dos apellidos) y en la plataforma como nombre + apellido del usuario,
+      // así que casi nunca coincide exacto. Se acepta si todas las palabras de
+      // uno están en el otro (mínimo 2) y un solo usuario cumple; la vista previa
+      // muestra con quién quedó cada fila antes de importar.
+      const buscarLider = (txt: string) => {
+        if (!txt) return undefined;
+        const exacto = lideresPorNombre.get(normalizar(txt));
+        if (exacto) return exacto;
+        const t = new Set(palabras(txt));
+        const cands = palabrasLideres.filter(({ p }) => {
+          const comunes = p.filter((x) => t.has(x)).length;
+          return comunes >= 2 && (comunes === p.length || comunes === t.size);
+        });
+        return cands.length === 1 ? cands[0].l : undefined;
+      };
       const out: FilaImport[] = [];
 
       for (const r of rows.slice(1)) {
@@ -164,11 +194,12 @@ export function ImportarAprendicesModal({ open, onClose, existentes }: Props) {
         let empresa = EMPRESA_DE_PREFIJO[prefijo] ?? (empresas.some((e) => e.codigo === prefijo) ? prefijo : '');
         if (empresa === 'LAP' || empresa === 'SLP') empresa = codigoLap;
         const emp = empresas.find((e) => e.codigo === empresa);
+        const cUnidad = claveUnidad(unidadTxt);
         const unidad =
-          unidades.find((u) => normalizar(u.nombre) === normalizar(unidadTxt) && u.empresa_codigo === empresa) ??
-          unidades.find((u) => normalizar(u.nombre) === normalizar(unidadTxt));
+          unidades.find((u) => claveUnidad(u.nombre) === cUnidad && u.empresa_codigo === empresa) ??
+          unidades.find((u) => claveUnidad(u.nombre) === cUnidad);
         const liderTxt = String(g(C.lider) ?? '').trim();
-        const lider = lideresPorNombre.get(normalizar(liderTxt));
+        const lider = buscarLider(liderTxt);
         const ingreso = aIso(g(C.ingreso), parseSerial);
         const meses = Number(g(C.meses)) || null;
         const hasta = aIso(g(C.hasta), parseSerial);
@@ -339,7 +370,11 @@ export function ImportarAprendicesModal({ open, onClose, existentes }: Props) {
               <Pill tono="success">{aImportar.length} para importar</Pill>
               <Pill tono="neutral">{filas.length - aImportar.length} omitidos</Pill>
               {sinUnidad > 0 && <Pill tono="warning">{sinUnidad} sin unidad del catálogo (queda el texto)</Pill>}
-              {sinLider > 0 && <Pill tono="warning">{sinLider} sin usuario de líder (queda el nombre)</Pill>}
+              {sinLider > 0 && (
+                <Pill tono="warning">
+                  {sinLider} sin usuario de líder (queda el nombre; asígnalo en Editar para que lo vea en Mis aprendices)
+                </Pill>
+              )}
             </div>
             <Tabla className="max-h-[50vh] overflow-y-auto">
               <thead>
@@ -347,6 +382,7 @@ export function ImportarAprendicesModal({ open, onClose, existentes }: Props) {
                   <th className={thCls}>Aprendiz</th>
                   <th className={thCls}>Empresa</th>
                   <th className={thCls}>Unidad</th>
+                  <th className={thCls}>Líder</th>
                   <th className={thCls}>Ingreso → fin</th>
                   <th className={thCls}>Estado</th>
                   <th className={thCls}>Resultado</th>
@@ -360,6 +396,12 @@ export function ImportarAprendicesModal({ open, onClose, existentes }: Props) {
                     <td className={tdCls}>
                       {String(f.datos.unidad_nombre || '—')}
                       {!f.datos.unidad_id && f.datos.unidad_nombre ? ' *' : ''}
+                    </td>
+                    <td className={tdCls}>
+                      {String(f.datos.lider_nombre || '—')}
+                      {f.datos.lider_nombre && !f.datos.lider_uid ? (
+                        <span className="text-warning-700"> · sin usuario</span>
+                      ) : null}
                     </td>
                     <td className={tdCls}>
                       {esIso(f.datos.fecha_ingreso) ? f.datos.fecha_ingreso : '—'} → {esIso(f.datos.fecha_fin_contrato) ? f.datos.fecha_fin_contrato : '—'}
