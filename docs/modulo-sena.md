@@ -123,5 +123,6 @@ En **Panel SENA → Aprendices → Importar Excel** se carga el *INDICADOR ATRAC
 
 - Lee las hojas SENA y Tetris por el nombre de las columnas.
 - Convierte los prefijos ET/CU/IG/LT en EQT/CUM/ING/LAP.
-- Los `PENDIENTE` quedan finalizados con el reemplazo pendiente, o cubierto si ya tienen integrante.
+- Los `PENDIENTE` quedan finalizados con el reemplazo pendiente, o cubierto si ya tienen integrante. En el indicador esas filas no traen *NOMBRE DEL APRENDIZ*: el aprendiz que terminó está en *Reemplaza a* (el documento, el contacto y las fechas de la fila son suyos; se verificó contra las hojas Indicadores y Seguimiento proceso). La fecha de retiro es *Fecha Contrato Hasta*.
+- Las filas con datos pero sin nombre, o sin empresa, salen en la vista previa como no importables, para completarlas a mano.
 - Deduplica por documento o nombre y muestra una vista previa antes de guardar.

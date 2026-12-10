@@ -144,15 +144,26 @@ export function ImportarAprendicesModal({ open, onClose, existentes }: Props) {
 
       for (const r of rows.slice(1)) {
         const g = (i: number) => (i >= 0 ? r[i] : null);
-        const nombre = String(g(C.nombre) ?? '').trim();
-        if (!nombre) continue;
+        const estadoTxt = normalizar(String(g(C.estado) ?? ''));
+        const pendiente = estadoTxt.startsWith('pendiente');
+        const nombreCol = String(g(C.nombre) ?? '').trim();
+        const reemplazaTxt = String(g(C.reemplaza) ?? '').trim();
+        // En el indicador, cuando un aprendiz termina y su cupo queda PENDIENTE
+        // de reemplazo, la columna del nombre queda vacía y su nombre pasa a
+        // "Reemplaza a"; el resto de la fila (documento, contacto, contrato) son
+        // sus datos. Ese aprendiz es el que se importa como terminado.
+        const nombreDeReemplaza = !nombreCol && pendiente && !!reemplazaTxt;
+        const nombre = nombreCol || (nombreDeReemplaza ? reemplazaTxt : '');
         const numDoc = String(g(C.num) ?? '').replace(/\.0+$/, '').replace(/\D/g, '');
-        const clave = numDoc || normalizar(nombre);
         const prefijo = String(g(C.empresa) ?? '').trim().toUpperCase();
+        const unidadTxt = String(g(C.unidad) ?? '').trim();
+        // Filas vacías o de relleno: se ignoran. Una fila con datos pero sin
+        // nombre se muestra en la vista previa para que no se pierda en silencio.
+        if (!nombre && !numDoc && !prefijo && !unidadTxt) continue;
+        const clave = numDoc || normalizar(nombre);
         let empresa = EMPRESA_DE_PREFIJO[prefijo] ?? (empresas.some((e) => e.codigo === prefijo) ? prefijo : '');
         if (empresa === 'LAP' || empresa === 'SLP') empresa = codigoLap;
         const emp = empresas.find((e) => e.codigo === empresa);
-        const unidadTxt = String(g(C.unidad) ?? '').trim();
         const unidad =
           unidades.find((u) => normalizar(u.nombre) === normalizar(unidadTxt) && u.empresa_codigo === empresa) ??
           unidades.find((u) => normalizar(u.nombre) === normalizar(unidadTxt));
@@ -161,8 +172,6 @@ export function ImportarAprendicesModal({ open, onClose, existentes }: Props) {
         const ingreso = aIso(g(C.ingreso), parseSerial);
         const meses = Number(g(C.meses)) || null;
         const hasta = aIso(g(C.hasta), parseSerial);
-        const estadoTxt = normalizar(String(g(C.estado) ?? ''));
-        const pendiente = estadoTxt.startsWith('pendiente');
         const integrante = String(g(C.integrante) ?? '').trim();
         const ingresoInt = aIso(g(C.ingresoInt), parseSerial);
         const etapaTxt = normalizar(String(g(C.etapa) ?? ''));
@@ -170,14 +179,15 @@ export function ImportarAprendicesModal({ open, onClose, existentes }: Props) {
         const finCalc = ingreso && meses ? fechaFinContratoIso(ingreso, meses) : null;
 
         let motivo = '';
-        if (docsExist.has(numDoc) || (!numDoc && nombresExist.has(normalizar(nombre)))) motivo = 'Ya está en la plataforma';
+        if (!nombre) motivo = 'Sin nombre del aprendiz en el Excel';
+        else if (docsExist.has(numDoc) || (!numDoc && nombresExist.has(normalizar(nombre)))) motivo = 'Ya está en la plataforma';
         else if (vistos.has(clave)) motivo = 'Repetido en el archivo';
-        else if (!empresa) motivo = `Empresa "${prefijo}" no reconocida`;
-        vistos.add(clave);
+        else if (!empresa) motivo = prefijo ? `Empresa "${prefijo}" no reconocida` : 'Sin empresa en el Excel';
+        if (nombre) vistos.add(clave);
 
         const datos: FilaImport['datos'] = {
           origen: 'importacion',
-          nombre_completo: nombre,
+          nombre_completo: nombre || '(sin nombre)',
           documento_tipo: String(g(C.doc) ?? 'CC').trim() || 'CC',
           documento_numero: numDoc || null,
           email: String(g(C.correo) ?? '').trim(),
@@ -219,7 +229,7 @@ export function ImportarAprendicesModal({ open, onClose, existentes }: Props) {
               ? { requerido: true, estado: 'cubierto', aprendiz_nombre: integrante, cubierto_en: ingresoInt ?? null }
               : { requerido: true, estado: 'pendiente' }
             : null,
-          reemplaza_a_nombre: String(g(C.reemplaza) ?? '').trim(),
+          reemplaza_a_nombre: nombreDeReemplaza ? '' : reemplazaTxt,
           reemplaza_aprendiz_id: null,
           cupo_cubre: tetris.get(normalizar(nombre)) ?? '',
           tutor: null,
@@ -293,7 +303,7 @@ export function ImportarAprendicesModal({ open, onClose, existentes }: Props) {
       onClose={onClose}
       size="xl"
       title="Importar aprendices desde Excel"
-      description='Sube el archivo del indicador (hoja "SENA" y, si está, "Tetris"). Verás una vista previa antes de importar; los que ya existen se omiten.'
+      description='Sube el archivo del indicador (hoja "SENA" y, si está, "Tetris"). Los cupos en PENDIENTE se cargan con el aprendiz que terminó (columna "Reemplaza a") y su reemplazo pendiente, para que cuente el plazo y la mora. Verás una vista previa antes de importar; los que ya existen se omiten.'
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="neutral-secondary" onClick={onClose} disabled={importando}>
@@ -354,7 +364,13 @@ export function ImportarAprendicesModal({ open, onClose, existentes }: Props) {
                     <td className={tdCls}>
                       {esIso(f.datos.fecha_ingreso) ? f.datos.fecha_ingreso : '—'} → {esIso(f.datos.fecha_fin_contrato) ? f.datos.fecha_fin_contrato : '—'}
                     </td>
-                    <td className={tdCls}>{f.datos.estado === 'activo' ? 'Activo' : 'Pendiente de reemplazo'}</td>
+                    <td className={tdCls}>
+                      {f.datos.estado === 'activo'
+                        ? 'Activo'
+                        : (f.datos.reemplazo as { estado?: string } | null)?.estado === 'cubierto'
+                          ? 'Terminado · reemplazo cubierto'
+                          : 'Terminado · reemplazo pendiente'}
+                    </td>
                     <td className={tdCls}>{f.ok ? <span className="text-success-700">Nuevo</span> : f.motivo}</td>
                   </tr>
                 ))}
