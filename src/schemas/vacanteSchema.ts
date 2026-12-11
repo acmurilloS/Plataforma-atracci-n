@@ -265,7 +265,7 @@ export interface VacanteDoc extends Omit<VacanteInput, 'fecha_entrevista_propues
   correo_cultura_error_en?: Timestamp | null;
   /**
    * Revisión de coordinación ANTES del correo a Diego (pedido Karen 11-dic). true
-   * mientras coordinación no le dé «Todo en orden · enviar a Diego» a una
+   * mientras coordinación no le dé «Aprobar y enviar a Diego» a una
    * solicitud que radicó un líder; mientras tanto no aparece en la bandeja de GH.
    * Lo escriben onVacanteCreate y las callables (Admin SDK), nunca el cliente.
    */

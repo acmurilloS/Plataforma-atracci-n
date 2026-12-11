@@ -120,7 +120,7 @@ export const onVacanteCreate = onDocumentCreated(
       // trigger. avisarCondicionesCultura re-lee la vacante, así el correo ya
       // incluye el consecutivo recién puesto.
       // Pedido Karen 11-dic: si la radicó un líder (o GH), primero la revisa
-      // coordinación y el correo a Diego sale con «Todo en orden · enviar a
+      // coordinación y el correo a Diego sale con «Aprobar y enviar a
       // Diego» (callable enviarSolicitudACultura). Si la creó coordinación o
       // admin, ya está revisada y sale directo, como antes.
       const creadorRol = await rolDeUsuario(String(data.creado_por ?? ''));

@@ -48,7 +48,7 @@ export const TIPO_NOVEDAD_LABEL: Record<TipoNovedadVacante, string> = {
   devolucion_gh: 'Devuelta por GH',
   reenvio_correccion: 'Corregida y reenviada',
   aprobacion_gh: 'Aprobada por GH',
-  revision_coordinacion: 'Revisada por coordinación · enviada a Diego',
+  revision_coordinacion: 'Validada por CyD · enviada a Diego',
   reapertura: 'Reabierta: sin contratado',
 };
 

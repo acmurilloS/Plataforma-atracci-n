@@ -110,25 +110,25 @@ export function CorregirSolicitudModal({ vacante: v, onClose }: Props) {
             <div className="w-12 h-12 rounded-full bg-success-50 text-success-600 flex items-center justify-center mx-auto">
               <CheckCircle2 size={24} strokeWidth={1.75} />
             </div>
-            {/* Pedido Karen 11-dic: si coordinación la devolvió antes de enviarla a
-                Diego, la corrección vuelve a coordinación. */}
+            {/* Pedido Karen 11-dic: si Cultura y Desarrollo la devolvió antes de
+                enviarla a Diego, la corrección vuelve a Cultura y Desarrollo. */}
             <h2 className="text-[17px] font-semibold text-text-strong">
-              {listo.correo === 'pendiente_coordinacion' ? 'Solicitud reenviada' : 'Solicitud reenviada a GH'}
+              {listo.correo === 'pendiente_coordinacion' ? 'Solicitud reenviada' : 'Solicitud reenviada a Diego'}
             </h2>
             <p className="text-[13px] text-text-muted leading-[1.55] max-w-sm mx-auto">
               {listo.correo === 'pendiente_coordinacion' ? (
                 <>
-                  <span className="font-mono">{v.consecutivo}</span> volvió a revisión de coordinación
-                  con el mismo consecutivo. Cuando la revisen, a Diego le llega el correo para revisar
-                  las condiciones.
+                  <span className="font-mono">{v.consecutivo}</span> volvió a revisión de Cultura y
+                  Desarrollo con el mismo consecutivo. Cuando CyD valide los ajustes, a Diego le llega el
+                  correo para aprobar las condiciones salariales.
                 </>
               ) : (
                 <>
-                  <span className="font-mono">{v.consecutivo}</span> volvió a revisión de Cultura y
-                  Desarrollo con el mismo consecutivo.
+                  <span className="font-mono">{v.consecutivo}</span> volvió a Diego para la aprobación
+                  de condiciones salariales, con el mismo consecutivo.
                   {listo.correo === 'enviado'
                     ? ' A Diego le llegó el correo con lo que cambiaste.'
-                    : ' Quedó en Aprobaciones; el correo a GH no salió, coordinación ya está avisada.'}
+                    : ' Quedó en Aprobaciones; el correo a Diego no salió, Cultura y Desarrollo ya está avisada.'}
                 </>
               )}
             </p>

@@ -223,7 +223,7 @@ export default function AprobacionAvalPage() {
     }
   }
 
-  /** «Todo en orden · enviar a Diego» (coordinación): le sale el correo a Cultura y Desarrollo. */
+  /** «Aprobar y enviar a Diego» (Cultura y Desarrollo = coordinación): le sale el correo a Diego. */
   async function enviarACultura(v: VacanteDoc) {
     setProcesando(v.id);
     setErr(null);
@@ -231,7 +231,7 @@ export default function AprobacionAvalPage() {
     try {
       const fn = httpsCallable(functions, 'enviarSolicitudACultura');
       await fn({ vacante_id: v.id });
-      setAviso(`${v.consecutivo} revisada y enviada a Diego (Cultura y Desarrollo) para que revise las condiciones.`);
+      setAviso(`${v.consecutivo} validada por Cultura y Desarrollo y enviada a Diego para la aprobación de condiciones salariales.`);
     } catch (e) {
       setErr(mensajeErrorFuncion(e, 'No pudimos enviar la solicitud a Diego.'));
     } finally {
@@ -246,7 +246,7 @@ export default function AprobacionAvalPage() {
         tono="brand"
         eyebrow="Paso 2 · GH / Coordinación"
         titulo="Aprobación de aval y condiciones"
-        descripcion="Revisa el aval firmado por Alejandro y las condiciones de cada solicitud. Las solicitudes nuevas de los líderes pasan primero por coordinación: a Diego le llega el correo cuando coordinación le da «Todo en orden». Apruébala o recházala con un motivo: la rechazada vuelve al líder para corregirla, con el mismo consecutivo. Solo después de aprobar pasa a perfilamiento."
+        descripcion="Revisa el aval firmado por Alejandro y las condiciones de cada solicitud. Las solicitudes nuevas de los líderes pasan primero por Cultura y Desarrollo, que valida que la información esté completa y correcta; a Diego le llega el correo para aprobar las condiciones salariales cuando CyD le da «Aprobar y enviar a Diego». Apruébala o recházala con un motivo: la rechazada vuelve al líder para que haga los ajustes, con el mismo consecutivo. Solo después de aprobar pasa a perfilamiento."
       />
 
       {err && (
@@ -558,7 +558,7 @@ function VacanteCardAprobacion({
   const [verOficial, setVerOficial] = useState(false);
   // Sin el aval obligatorio no se aprueba (reu 08-oct); el servidor también lo exige.
   const faltaAvalObligatorio = motivosAval(vacante).length > 0 && !vacante.aval_url;
-  // Pedido Karen 11-dic: espera la revisión de coordinación (Diego aún no la recibe).
+  // Pedido Karen 11-dic: espera la revisión de Cultura y Desarrollo (Diego aún no la recibe).
   const porRevisar = !!vacante.revision_coordinacion_pendiente;
 
   return (
@@ -615,21 +615,23 @@ function VacanteCardAprobacion({
         </div>
       </div>
 
-      {/* Revisión de coordinación antes del correo a Diego (pedido Karen 11-dic). */}
+      {/* Primera revisión de Cultura y Desarrollo antes del correo a Diego (pedido Karen 11-dic). */}
       {porRevisar ? (
         <div className="mt-5 rounded-md border border-info-500/30 bg-info-50/40 p-4">
-          <p className="text-[12px] font-semibold text-info-700">Por revisar · Coordinación</p>
+          <p className="text-[12px] font-semibold text-info-700">Por revisar · Cultura y Desarrollo</p>
           <p className="mt-1 text-[12.5px] text-text-body leading-[1.55]">
-            Diego todavía no ha recibido esta solicitud. Revísala y, si está en orden, dale{' '}
-            <span className="font-semibold">Todo en orden · enviar a Diego</span>: le llega el correo
-            para revisar las condiciones. Si algo falta, recházala para que el líder la corrija.
+            Diego todavía no ha recibido esta solicitud. Valida que la información esté completa y
+            correcta y dale <span className="font-semibold">Aprobar y enviar a Diego</span>: le llega el
+            correo para aprobar las condiciones salariales. Si hay inconsistencias, recházala con el
+            motivo para que el líder haga los ajustes.
           </p>
         </div>
       ) : (
         vacante.revisada_coordinacion_en && (
           <p className="mt-4 text-[11.5px] text-text-muted">
-            Revisada por {vacante.revisada_coordinacion_por_nombre || 'coordinación'} y enviada a Diego el{' '}
-            {formatearFecha(vacante.revisada_coordinacion_en.toDate())}.
+            Validada por Cultura y Desarrollo
+            {vacante.revisada_coordinacion_por_nombre ? ` (${vacante.revisada_coordinacion_por_nombre})` : ''} y
+            enviada a Diego el {formatearFecha(vacante.revisada_coordinacion_en.toDate())}.
           </p>
         )
       )}
@@ -728,7 +730,7 @@ function VacanteCardAprobacion({
                   loading={procesando}
                   icon={<Send size={13} strokeWidth={1.75} />}
                 >
-                  {procesando ? 'Enviando…' : 'Todo en orden · enviar a Diego'}
+                  {procesando ? 'Enviando…' : 'Aprobar y enviar a Diego'}
                 </Button>
               </>
             ) : (

@@ -9,9 +9,16 @@ import { avisarCondicionesCultura } from './avisarCondicionesCultura';
  * Revisión de coordinación ANTES del correo a Cultura y Desarrollo (pedido de
  * Karen, 11-dic): la solicitud que radica un líder (o GH) le llega primero a
  * coordinación, y a Diego le sale el correo para ajustar condiciones solo cuando
- * coordinación le da «Todo en orden · enviar a Diego». Mientras tanto la vacante
+ * coordinación le da «Aprobar y enviar a Diego». Mientras tanto la vacante
  * lleva `revision_coordinacion_pendiente: true` y no aparece en la bandeja de GH.
  * Si la solicitud la crea coordinación o admin, ya está revisada y sale directo.
+ *
+ * Flujo que precisó Karen (11-dic): 1) primera revisión de Cultura y Desarrollo
+ * (CyD = coordinación / admin en la plataforma): que la información esté completa
+ * y correcta; 2) si hay inconsistencias, vuelve al líder para ajustes y la
+ * corrección regresa a CyD; 3) cuando CyD la valida («Aprobar y enviar a Diego»)
+ * le sale a Diego el correo para aprobar las condiciones salariales; 4) el botón
+ * de aprobación queda habilitado tanto para CyD como para Diego.
  *
  *  - onVacanteCreate decide según el rol de quien la creó.
  *  - `enviarSolicitudACultura` (coordinación / admin): manda el correo a Diego y
@@ -83,9 +90,9 @@ export async function avisarSolicitudPorRevisar(vacanteId: string): Promise<numb
       titulo: `Nueva solicitud por revisar · ${consecutivo || cargo}`,
       mensaje:
         `${lider || 'Un líder'} radicó la solicitud de ${etiqueta}.\n\n` +
-        'Revísala en Aprobaciones. Si está en orden, dale «Todo en orden · enviar a Diego» y a ' +
-        'Cultura y Desarrollo le llega el correo para revisar las condiciones. Si algo falta, ' +
-        'recházala para que el líder la corrija.',
+        'Revísala en Aprobaciones. Si la información está completa y correcta, dale «Aprobar y ' +
+        'enviar a Diego»: le llega el correo para aprobar las condiciones salariales. Si hay ' +
+        'inconsistencias, recházala con el motivo para que el líder haga los ajustes.',
       link: '/aprobaciones-aval',
       vacante_id: vacanteId,
       leida: false,
@@ -100,7 +107,7 @@ export async function avisarSolicitudPorRevisar(vacanteId: string): Promise<numb
   return uids.length;
 }
 
-/** «Todo en orden · enviar a Diego»: coordinación revisó la solicitud. */
+/** «Aprobar y enviar a Diego»: coordinación revisó la solicitud. */
 export const enviarSolicitudACultura = onCall(
   { region: 'us-central1', secrets: [GMAIL_USER, GMAIL_APP_PASSWORD] },
   async (req) => {
@@ -110,7 +117,7 @@ export const enviarSolicitudACultura = onCall(
     if (!ROLES_COORDINACION.includes(String(token.rol ?? ''))) {
       throw new HttpsError(
         'permission-denied',
-        'Solo coordinación puede revisar las solicitudes y enviarlas a Cultura y Desarrollo.',
+        'Solo Cultura y Desarrollo (coordinación) puede validar las solicitudes y enviarlas a Diego.',
       );
     }
     const vacanteId = String(req.data?.vacante_id ?? '').trim();
@@ -134,13 +141,13 @@ export const enviarSolicitudACultura = onCall(
     }
 
     // Primero el correo: si no sale, la solicitud sigue pendiente y se reintenta.
-    const r = await avisarCondicionesCultura(vacanteId);
+    const nombre = await nombreDe(uid, token);
+    const r = await avisarCondicionesCultura(vacanteId, { validadaPor: nombre });
     if (r.estado !== 'enviado' && r.estado !== 'omitido_ya_enviado') {
-      logger.error('[revisionCoordinacion] el correo a Cultura no salió', { vacanteId, estado: r.estado, error: r.error });
+      logger.error('[revisionCoordinacion] el correo a Diego no salió', { vacanteId, estado: r.estado, error: r.error });
       throw new HttpsError('internal', 'No se pudo enviar el correo a Diego. Inténtalo de nuevo en un momento.');
     }
 
-    const nombre = await nombreDe(uid, token);
     const ahora = FieldValue.serverTimestamp();
     const batch = db.batch();
     batch.update(ref, {
@@ -157,7 +164,7 @@ export const enviarSolicitudACultura = onCall(
       vacante_id: vacanteId,
       vacante_consecutivo: String(v.consecutivo ?? '').trim(),
       tipo: 'revision_coordinacion',
-      motivo: `Revisada por ${nombre} (Coordinación): todo en orden. Se envió a Cultura y Desarrollo (Diego) para revisar las condiciones.`,
+      motivo: `Revisada y validada por ${nombre} (Cultura y Desarrollo). Se envió a Diego para la aprobación de condiciones salariales.`,
       estado_anterior: 'borrador',
       estado_nuevo: 'borrador',
       registrado_por_nombre: nombre,

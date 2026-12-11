@@ -118,12 +118,13 @@ export const decidirSolicitudVacante = onCall({ region: 'us-central1' }, async (
           : `Esta solicitud ya fue revisada (estado actual: ${estado.replace(/_/g, ' ')}). Recarga la página.`,
       );
     }
-    // Pedido Karen 11-dic: GH decide solo lo que coordinación ya le envió.
+    // Pedido Karen 11-dic: GH decide solo lo que Cultura y Desarrollo
+    // (coordinación) ya validó y envió a Diego.
     const pendienteCoord = v.revision_coordinacion_pendiente === true;
     if (pendienteCoord && rol === 'gh') {
       throw new HttpsError(
         'failed-precondition',
-        'Coordinación todavía no ha revisado esta solicitud. Te llega el correo cuando te la envíe.',
+        'Cultura y Desarrollo todavía no ha validado esta solicitud. Te llega el correo cuando la validen.',
       );
     }
 
@@ -352,7 +353,7 @@ export const reenviarSolicitudVacante = onCall(
       const pendienteCoord = v.revision_coordinacion_pendiente === true;
       const cambiosTxt = lista.length ? ` Cambios: ${lista.join('; ')}.` : '';
       const motivoNovedad =
-        `Corregida por ${quien} y reenviada ${pendienteCoord ? 'a coordinación para revisión' : 'a GH'}.` +
+        `Corregida por ${quien} y reenviada ${pendienteCoord ? 'a Cultura y Desarrollo para revisión' : 'a Diego (condiciones salariales)'}.` +
         (lista.length ? `\nCambios: ${lista.join('; ')}` : '\nSin cambios en las condiciones.') +
         (nota ? `\nNota para GH: ${nota}` : '');
 
@@ -375,17 +376,17 @@ export const reenviarSolicitudVacante = onCall(
                 tipo: 'generica',
                 titulo: esCoord
                   ? `${consecutivo || etiqueta} corregida · por revisar`
-                  : `${consecutivo || etiqueta} corregida y reenviada a coordinación`,
+                  : `${consecutivo || etiqueta} corregida y reenviada a Cultura y Desarrollo`,
                 mensaje: esCoord
-                  ? `${quien} corrigió ${etiqueta}.${cambiosTxt} Revísala en Aprobaciones y, si está en orden, dale «Todo en orden · enviar a Diego».`
-                  : `${quien} corrigió ${etiqueta} y la reenvió a coordinación para revisión.${cambiosTxt}`,
+                  ? `${quien} corrigió ${etiqueta}.${cambiosTxt} Revísala en Aprobaciones y, si la información está completa y correcta, dale «Aprobar y enviar a Diego».`
+                  : `${quien} corrigió ${etiqueta} y la reenvió a Cultura y Desarrollo para revisión.${cambiosTxt}`,
                 solo_campana: !esCoord,
               }
             : {
                 destinatario_uid: d,
                 tipo: 'generica',
-                titulo: `${consecutivo || etiqueta} corregida y reenviada a GH`,
-                mensaje: `${quien} corrigió ${etiqueta} y la reenvió a Cultura y Desarrollo.${cambiosTxt}`,
+                titulo: `${consecutivo || etiqueta} corregida y reenviada a Diego`,
+                mensaje: `${quien} corrigió ${etiqueta} y la reenvió a Diego para la aprobación de condiciones salariales.${cambiosTxt}`,
                 solo_campana: true,
               },
         );

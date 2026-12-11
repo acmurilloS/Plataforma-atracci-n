@@ -74,7 +74,8 @@ export type ReenvioCultura = {
 
 export async function avisarCondicionesCultura(
   vacanteId: string,
-  opts: { forzar?: boolean; reenvio?: ReenvioCultura } = {},
+  /** validadaPor: quién de Cultura y Desarrollo la validó (pedido Karen 11-dic). */
+  opts: { forzar?: boolean; reenvio?: ReenvioCultura; validadaPor?: string } = {},
 ): Promise<ResultadoAvisoCultura> {
   const ref = db.collection('vacantes').doc(vacanteId);
   const snap = await ref.get();
@@ -226,8 +227,12 @@ export async function avisarCondicionesCultura(
     <p style="margin:0 0 8px;">Así quedaron las condiciones:</p>`
     : `
     <p style="margin:0 0 14px;">
-      Ha llegado una solicitud de vacante a <strong>Cultura y Desarrollo</strong> para el cargo de
-      <strong>${escapeHtml(cargo || 'sin especificar')}</strong>${
+      Esta solicitud ya fue revisada y validada por <strong>Cultura y Desarrollo</strong>${
+        opts.validadaPor ? ` (${escapeHtml(opts.validadaPor)})` : ''
+      }. Pasa a tu revisión y aprobación de <strong>condiciones salariales</strong>.
+    </p>
+    <p style="margin:0 0 14px;">
+      Cargo <strong>${escapeHtml(cargo || 'sin especificar')}</strong>${
         empresaSede ? ` (${escapeHtml(empresaSede)})` : ''
       }${liderNombre ? `, radicada por <strong>${escapeHtml(liderNombre)}</strong>` : ''}${
         consecutivo ? `. Consecutivo <strong>${escapeHtml(consecutivo)}</strong>` : ''
@@ -260,12 +265,14 @@ export async function avisarCondicionesCultura(
     footerEmpresas: FOOTER_EMPRESAS_DEFAULT,
     preheader: reenvio
       ? `Solicitud corregida por el líder — ${cargo}${empresa ? ` en ${empresa}` : ''}`
-      : `Nueva solicitud de vacante — ${cargo}${empresa ? ` en ${empresa}` : ''}`,
+      : `Validada por Cultura y Desarrollo · aprobación de condiciones salariales — ${cargo}${
+          empresa ? ` en ${empresa}` : ''
+        }`,
   });
 
-  const subject = `${reenvio ? 'Solicitud corregida' : 'Nueva solicitud de vacante'} — ${cargo || 'cargo'}${
-    consecutivo ? ` (${consecutivo})` : ''
-  }`;
+  const subject = `${
+    reenvio ? 'Solicitud corregida' : 'Para tu aprobación: condiciones salariales'
+  } — ${cargo || 'cargo'}${consecutivo ? ` (${consecutivo})` : ''}`;
 
   // Reply-to al ANALISTA del proceso; nunca al líder ni a Steve. Este correo
   // sale al CREAR la vacante, cuando puede no haber analista aún: en ese caso,
@@ -295,10 +302,10 @@ export async function avisarCondicionesCultura(
         await crearNotificacion({
           destinatario_uid: coord.uid,
           tipo: 'generica',
-          titulo: 'No se pudo avisar a Cultura y Desarrollo',
-          mensaje: `El correo de validación de condiciones para ${cargo || 'la nueva vacante'}${
+          titulo: 'No se pudo avisar a Diego',
+          mensaje: `El correo de aprobación de condiciones salariales para ${cargo || 'la nueva vacante'}${
             consecutivo ? ` (${consecutivo})` : ''
-          } no se pudo enviar a Diego (Cultura y Desarrollo). Revísalo e inténtalo de nuevo.`,
+          } no se pudo enviar a Diego. Revísalo e inténtalo de nuevo.`,
           link: `/vacantes/${vacanteId}`,
           conCorreo: true,
         });
