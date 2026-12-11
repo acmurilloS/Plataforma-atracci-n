@@ -127,7 +127,7 @@ export function CorregirSolicitudModal({ vacante: v, onClose }: Props) {
                   <span className="font-mono">{v.consecutivo}</span> volvió a Diego para la aprobación
                   de condiciones salariales, con el mismo consecutivo.
                   {listo.correo === 'enviado'
-                    ? ' A Diego le llegó el correo con lo que cambiaste.'
+                    ? ' A Diego le llegó el correo con lo que cambiaste, y a Cultura y Desarrollo el aviso para hacerle seguimiento.'
                     : ' Quedó en Aprobaciones; el correo a Diego no salió, Cultura y Desarrollo ya está avisada.'}
                 </>
               )}

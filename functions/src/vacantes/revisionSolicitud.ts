@@ -357,10 +357,12 @@ export const reenviarSolicitudVacante = onCall(
         (lista.length ? `\nCambios: ${lista.join('; ')}` : '\nSin cambios en las condiciones.') +
         (nota ? `\nNota para GH: ${nota}` : '');
 
-      // Coordinación (solo campana: ya la ve en el tablero) + la analista; si
-      // corrigió coordinación, también el líder, para que sepa qué se envió.
-      // Si la corrección vuelve a revisión de coordinación, a coordinación le
-      // llega también el correo: tiene que revisarla y enviarla a Diego.
+      // Coordinación (Cultura y Desarrollo) + la analista; si corrigió
+      // coordinación, también el líder, para que sepa qué se envió.
+      // A coordinación le llega también el correo en los dos casos: si vuelve
+      // a su revisión, tiene que validarla y enviarla a Diego; si va directo a
+      // Diego, le llega al tiempo para hacer seguimiento por si a Diego se le
+      // pasa (Karen 11-dic). Analista y líder: solo campana.
       const notifs: Notif[] = [];
       const otros = new Set(coordinacion);
       const analista = String(v.analista_uid ?? '').trim();
@@ -386,8 +388,12 @@ export const reenviarSolicitudVacante = onCall(
                 destinatario_uid: d,
                 tipo: 'generica',
                 titulo: `${consecutivo || etiqueta} corregida y reenviada a Diego`,
-                mensaje: `${quien} corrigió ${etiqueta} y la reenvió a Diego para la aprobación de condiciones salariales.${cambiosTxt}`,
-                solo_campana: true,
+                mensaje: esCoord
+                  ? `${quien} corrigió ${etiqueta} y se la reenvió a Diego para la aprobación de condiciones salariales.${cambiosTxt}\n\n` +
+                    'Te llega al mismo tiempo para que le hagas seguimiento: sigue en Aprobaciones hasta que ' +
+                    'Diego (o Cultura y Desarrollo) la apruebe o la rechace.'
+                  : `${quien} corrigió ${etiqueta} y la reenvió a Diego para la aprobación de condiciones salariales.${cambiosTxt}`,
+                solo_campana: !esCoord,
               },
         );
       }
