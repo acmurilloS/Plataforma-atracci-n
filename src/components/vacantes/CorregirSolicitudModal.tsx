@@ -110,13 +110,27 @@ export function CorregirSolicitudModal({ vacante: v, onClose }: Props) {
             <div className="w-12 h-12 rounded-full bg-success-50 text-success-600 flex items-center justify-center mx-auto">
               <CheckCircle2 size={24} strokeWidth={1.75} />
             </div>
-            <h2 className="text-[17px] font-semibold text-text-strong">Solicitud reenviada a GH</h2>
+            {/* Pedido Karen 11-dic: si coordinación la devolvió antes de enviarla a
+                Diego, la corrección vuelve a coordinación. */}
+            <h2 className="text-[17px] font-semibold text-text-strong">
+              {listo.correo === 'pendiente_coordinacion' ? 'Solicitud reenviada' : 'Solicitud reenviada a GH'}
+            </h2>
             <p className="text-[13px] text-text-muted leading-[1.55] max-w-sm mx-auto">
-              <span className="font-mono">{v.consecutivo}</span> volvió a revisión de Cultura y
-              Desarrollo con el mismo consecutivo.
-              {listo.correo === 'enviado'
-                ? ' A Diego le llegó el correo con lo que cambiaste.'
-                : ' Quedó en Aprobaciones; el correo a GH no salió, coordinación ya está avisada.'}
+              {listo.correo === 'pendiente_coordinacion' ? (
+                <>
+                  <span className="font-mono">{v.consecutivo}</span> volvió a revisión de coordinación
+                  con el mismo consecutivo. Cuando la revisen, a Diego le llega el correo para revisar
+                  las condiciones.
+                </>
+              ) : (
+                <>
+                  <span className="font-mono">{v.consecutivo}</span> volvió a revisión de Cultura y
+                  Desarrollo con el mismo consecutivo.
+                  {listo.correo === 'enviado'
+                    ? ' A Diego le llegó el correo con lo que cambiaste.'
+                    : ' Quedó en Aprobaciones; el correo a GH no salió, coordinación ya está avisada.'}
+                </>
+              )}
             </p>
             {listo.cambios.length > 0 && (
               <ul className="text-left text-[12px] text-text-body bg-slate-50 border border-slate-200 rounded-md px-4 py-3 space-y-1 max-w-md mx-auto">

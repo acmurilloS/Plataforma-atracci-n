@@ -109,6 +109,19 @@ const ESTADO_LABEL: Record<string, string> = {
   no_apto: 'no apto',
 };
 
+/**
+ * La pantalla dice «Enviada» pero el correo al integrante no salió (antes del
+ * 11-dic la marca se ponía ANTES de enviar: ET-MOS-1037). Solo cuenta desde que
+ * existe `orden_correo_candidato_en` (16-jun), para no marcar órdenes viejas.
+ */
+const DESDE_CONFIRMACION_CORREO = Date.parse('2026-06-17T00:00:00-05:00');
+function correoOrdenNoSalio(ex: ExamenDoc): boolean {
+  const enviada = ex.enviada_al_candidato_en?.toMillis();
+  if (!enviada || enviada < DESDE_CONFIRMACION_CORREO) return false;
+  const correo = ex.orden_correo_candidato_en?.toMillis();
+  return !correo || correo < enviada;
+}
+
 const inputClass = cn(
   'block w-full bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-[13px]',
   'text-text-strong placeholder:text-text-subtle focus:bg-white focus:outline-none',
@@ -333,13 +346,13 @@ export default function ExamenesMedicosPage() {
       const ordenFile = ordenFileRef.current?.files?.[0] ?? null;
       let urlOrden = ordenUrl.trim();
       if (ordenFile) urlOrden = await subirArchivoOrden(ex.id, ordenFile);
+      // Solo los datos de la orden: el estado «enviada» y su fecha los pone el
+      // servidor cuando el correo sale de verdad (incidente ET-MOS-1037, 10-dic).
       await actualizar('examenes_medicos', ex.id, {
         centro_medico: centroMedico.trim(),
         orden_url: urlOrden || null,
         orden_direccion: direccion.trim(),
         orden_instrucciones: instrucciones.trim(),
-        enviada_al_candidato_en: Timestamp.now(),
-        estado: 'enviada',
       });
       const fn = httpsCallable<{ examen_id: string }, { ok: true; email_destinatario: string }>(
         functions,
@@ -589,6 +602,14 @@ export default function ExamenesMedicosPage() {
                         <span className="tabular-nums">Enviada {formatearFecha(ex.enviada_al_candidato_en.toDate())}</span>
                       </>
                     )}
+                    {ex.estado === 'enviada' && correoOrdenNoSalio(ex) && (
+                      <>
+                        <span className="text-text-subtle">·</span>
+                        <span className="font-medium text-danger-700">
+                          El correo al integrante no salió: usa «Reprogramar / editar orden» para reenviarla
+                        </span>
+                      </>
+                    )}
                     {ex.centro_medico && (
                       <>
                         <span className="text-text-subtle">·</span>
@@ -780,6 +801,11 @@ export default function ExamenesMedicosPage() {
                       {ex.estado === 'enviada' ? 'Reprogramar y reenviar' : 'Confirmar envío'}
                     </Button>
                   </div>
+                  {procesando === ex.id && (
+                    <p className="text-right text-[11px] text-text-muted">
+                      Enviando el correo… puede tardar unos segundos. No cierres ni recargues la página.
+                    </p>
+                  )}
                 </div>
               )}
 

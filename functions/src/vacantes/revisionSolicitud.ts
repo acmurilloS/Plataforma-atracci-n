@@ -12,6 +12,7 @@ import {
   textoMotivoAval,
   tomarSnapshot,
 } from './condicionesSolicitud';
+import { nombreDe, uidsCoordinacion } from './revisionCoordinacion';
 
 /**
  * Revisión de GH de una solicitud de vacante (reu Karen + Diego 08-oct).
@@ -25,7 +26,9 @@ import {
  *    una foto de las condiciones, y avisa al líder y a coordinación.
  *  - `reenviarSolicitudVacante` (el líder dueño, o coordinación en su nombre):
  *    corrige las condiciones y la devuelve a `borrador` (pendiente de GH), con la
- *    lista de qué cambió. Le llega de nuevo el correo a Diego.
+ *    lista de qué cambió. Le llega de nuevo el correo a Diego (o, si coordinación
+ *    todavía no la había enviado a Diego, vuelve a coordinación: ver
+ *    revisionCoordinacion.ts, pedido Karen 11-dic).
  *
  * Todo pasa en una transacción (estado + bitácora + avisos): nunca queda una
  * vacante devuelta sin su entrada en `vacante_novedades` ni sin el aviso.
@@ -46,31 +49,6 @@ type Notif = {
   mensaje: string;
   solo_campana?: boolean;
 };
-
-async function nombreDe(uid: string, token: Record<string, unknown>): Promise<string> {
-  try {
-    const d = (await db.collection('usuarios').doc(uid).get()).data() ?? {};
-    const n = `${String(d.nombre ?? '')} ${String(d.apellido ?? '')}`.trim();
-    if (n) return n;
-  } catch (e) {
-    logger.warn('[revisionSolicitud] no se pudo leer el nombre', { uid, e: String(e) });
-  }
-  return String(token.name ?? token.email ?? 'Usuario');
-}
-
-/**
- * Coordinación = coordinadores + admins ACTIVOS. Karen y Mari tienen cuenta
- * admin (no hay coordinadores activos en prod): mismo criterio que los avisos de
- * exámenes (`destinatariosExamen`).
- */
-async function uidsCoordinacion(): Promise<string[]> {
-  const uids = new Set<string>();
-  for (const rol of ['coordinador', 'admin']) {
-    const snap = await db.collection('usuarios').where('rol', '==', rol).where('activo', '==', true).get();
-    snap.forEach((d) => uids.add(d.id));
-  }
-  return [...uids];
-}
 
 function notificacionDoc(n: Notif, vacanteId: string, autor: string) {
   return {
@@ -140,6 +118,14 @@ export const decidirSolicitudVacante = onCall({ region: 'us-central1' }, async (
           : `Esta solicitud ya fue revisada (estado actual: ${estado.replace(/_/g, ' ')}). Recarga la página.`,
       );
     }
+    // Pedido Karen 11-dic: GH decide solo lo que coordinación ya le envió.
+    const pendienteCoord = v.revision_coordinacion_pendiente === true;
+    if (pendienteCoord && rol === 'gh') {
+      throw new HttpsError(
+        'failed-precondition',
+        'Coordinación todavía no ha revisado esta solicitud. Te llega el correo cuando te la envíe.',
+      );
+    }
 
     const etiqueta = etiquetaVacante(v);
     const consecutivo = String(v.consecutivo ?? '').trim();
@@ -168,6 +154,15 @@ export const decidirSolicitudVacante = onCall({ region: 'us-central1' }, async (
         aval_aprobado_por: uid,
         aval_aprobado_en: ahora,
         aval_observaciones: nota || null,
+        // Coordinación la aprobó directo, sin pasarla por Diego: ya quedó revisada.
+        ...(pendienteCoord
+          ? {
+              revision_coordinacion_pendiente: false,
+              revisada_coordinacion_en: ahora,
+              revisada_coordinacion_por: uid,
+              revisada_coordinacion_por_nombre: nombre,
+            }
+          : {}),
         actualizado_en: ahora,
         actualizado_por: uid,
       };
@@ -352,13 +347,19 @@ export const reenviarSolicitudVacante = onCall(
         actualizado_por: uid,
       };
       const quien = esLider ? nombre : `${nombre} (coordinación, en nombre de ${String(v.lider_nombre ?? 'el líder')})`;
+      // Coordinación la devolvió antes de enviarla a Diego (pedido Karen 11-dic):
+      // la corrección vuelve a coordinación, no a Diego.
+      const pendienteCoord = v.revision_coordinacion_pendiente === true;
+      const cambiosTxt = lista.length ? ` Cambios: ${lista.join('; ')}.` : '';
       const motivoNovedad =
-        `Corregida por ${quien} y reenviada a GH.` +
+        `Corregida por ${quien} y reenviada ${pendienteCoord ? 'a coordinación para revisión' : 'a GH'}.` +
         (lista.length ? `\nCambios: ${lista.join('; ')}` : '\nSin cambios en las condiciones.') +
         (nota ? `\nNota para GH: ${nota}` : '');
 
       // Coordinación (solo campana: ya la ve en el tablero) + la analista; si
       // corrigió coordinación, también el líder, para que sepa qué se envió.
+      // Si la corrección vuelve a revisión de coordinación, a coordinación le
+      // llega también el correo: tiene que revisarla y enviarla a Diego.
       const notifs: Notif[] = [];
       const otros = new Set(coordinacion);
       const analista = String(v.analista_uid ?? '').trim();
@@ -366,15 +367,28 @@ export const reenviarSolicitudVacante = onCall(
       if (!esLider && liderUid) otros.add(liderUid);
       otros.delete(uid);
       for (const d of otros) {
-        notifs.push({
-          destinatario_uid: d,
-          tipo: 'generica',
-          titulo: `${consecutivo || etiqueta} corregida y reenviada a GH`,
-          mensaje: `${quien} corrigió ${etiqueta} y la reenvió a Cultura y Desarrollo.${
-            lista.length ? ` Cambios: ${lista.join('; ')}.` : ''
-          }`,
-          solo_campana: true,
-        });
+        const esCoord = coordinacion.includes(d);
+        notifs.push(
+          pendienteCoord
+            ? {
+                destinatario_uid: d,
+                tipo: 'generica',
+                titulo: esCoord
+                  ? `${consecutivo || etiqueta} corregida · por revisar`
+                  : `${consecutivo || etiqueta} corregida y reenviada a coordinación`,
+                mensaje: esCoord
+                  ? `${quien} corrigió ${etiqueta}.${cambiosTxt} Revísala en Aprobaciones y, si está en orden, dale «Todo en orden · enviar a Diego».`
+                  : `${quien} corrigió ${etiqueta} y la reenvió a coordinación para revisión.${cambiosTxt}`,
+                solo_campana: !esCoord,
+              }
+            : {
+                destinatario_uid: d,
+                tipo: 'generica',
+                titulo: `${consecutivo || etiqueta} corregida y reenviada a GH`,
+                mensaje: `${quien} corrigió ${etiqueta} y la reenvió a Cultura y Desarrollo.${cambiosTxt}`,
+                solo_campana: true,
+              },
+        );
       }
 
       if (!dryRun) {
@@ -404,14 +418,18 @@ export const reenviarSolicitudVacante = onCall(
         consecutivo,
         motivo: String(v.aval_rechazo_motivo ?? '').trim(),
         destinatarios: notifs.map((n) => n.destinatario_uid),
+        pendienteCoord,
       };
     });
 
     // Correo a Cultura y Desarrollo (Diego) con lo corregido. Va después de la
     // transacción: un fallo de correo no deshace el reenvío (queda rastro en la
     // vacante y coordinación recibe el aviso, ver avisarCondicionesCultura).
+    // Si vuelve a revisión de coordinación, Diego no recibe nada todavía.
     let correo = 'no_enviado_dry_run';
-    if (!dryRun) {
+    if (!dryRun && plan.pendienteCoord) {
+      correo = 'pendiente_coordinacion';
+    } else if (!dryRun) {
       try {
         const r = await avisarCondicionesCultura(vacanteId, {
           forzar: true,

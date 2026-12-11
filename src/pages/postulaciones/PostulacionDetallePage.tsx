@@ -495,14 +495,14 @@ export default function PostulacionDetallePage() {
         ordenUrl = await getDownloadURL(r);
       }
       const cita = exFecha ? Timestamp.fromDate(new Date(`${exFecha}T08:00:00`)) : null;
+      // Solo los datos de la orden: el estado «enviada» y su fecha los pone el
+      // servidor cuando el correo sale de verdad (incidente ET-MOS-1037, 10-dic).
       await actualizar('examenes_medicos', ex.id, {
         centro_medico: exCentro.trim(),
         orden_direccion: exDireccion.trim(),
         orden_instrucciones: exRecomendaciones.trim(),
         orden_url: ordenUrl || null,
         cita_para: cita,
-        enviada_al_candidato_en: Timestamp.now(),
-        estado: 'enviada',
       });
       const fn = httpsCallable<{ examen_id: string }, { ok: true; email_destinatario: string }>(
         functions,
@@ -1035,6 +1035,11 @@ export default function PostulacionDetallePage() {
               {enviandoExamen ? 'Enviando…' : 'Enviar orden'}
             </button>
           </div>
+          {enviandoExamen && (
+            <p className="mt-2 text-right text-[11px] text-text-muted">
+              Enviando el correo… puede tardar unos segundos. No cierres ni recargues la página.
+            </p>
+          )}
         </div>
       )}
 

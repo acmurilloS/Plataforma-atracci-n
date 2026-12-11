@@ -28,6 +28,8 @@ export { editarDatosVacante } from './vacantes/editarDatosVacante';
 // Revisión de GH (reu 08-oct): aprobar / DEVOLVER al líder (ya no cancela) y
 // reenviar la solicitud corregida con el mismo consecutivo.
 export { decidirSolicitudVacante, reenviarSolicitudVacante } from './vacantes/revisionSolicitud';
+// Revisión de coordinación antes del correo a Diego (pedido Karen 11-dic).
+export { enviarSolicitudACultura } from './vacantes/revisionCoordinacion';
 // Resumen de postulaciones EN CURSO por vacante -> fase real en Seguimiento (reu Karen 10-sep).
 export { onPostulacionResumen } from './vacantes/onPostulacionResumen';
 export { onContratacionRevertida } from './vacantes/reaperturaSinContratado';

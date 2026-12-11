@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, ChevronDown, ExternalLink, FileText, RotateCcw, ShieldCheck, X } from 'lucide-react';
+import { Check, ChevronDown, ExternalLink, FileText, RotateCcw, Send, ShieldCheck, X } from 'lucide-react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../../lib/firebase';
 import { useAuth } from '../../hooks/useAuth';
@@ -152,7 +152,13 @@ export default function AprobacionAvalPage() {
   // Todos los borradores aparecen, incluso los que vienen sin aval. Las
   // que tienen `aval_pendiente=true` se marcan con chip warning para que
   // GH sepa que debe pedirlo al líder o adjuntarlo en su nombre.
-  const pendientes = borradores;
+  // Pedido Karen 11-dic: la solicitud de un líder pasa primero por coordinación;
+  // a GH (Diego) solo le aparece cuando coordinación se la envía.
+  const esCoordinacion = rol === 'coordinador' || rol === 'admin';
+  const pendientes = useMemo(
+    () => (esCoordinacion ? borradores : borradores.filter((v) => !v.revision_coordinacion_pendiente)),
+    [borradores, esCoordinacion],
+  );
   // Aprobadas en cualquier paso: ordenadas por la fecha en que GH aprobó (o la
   // de creación si la vacante viene de antes de que se guardara ese dato).
   const aprobadas = useMemo(() => {
@@ -217,6 +223,22 @@ export default function AprobacionAvalPage() {
     }
   }
 
+  /** «Todo en orden · enviar a Diego» (coordinación): le sale el correo a Cultura y Desarrollo. */
+  async function enviarACultura(v: VacanteDoc) {
+    setProcesando(v.id);
+    setErr(null);
+    setAviso(null);
+    try {
+      const fn = httpsCallable(functions, 'enviarSolicitudACultura');
+      await fn({ vacante_id: v.id });
+      setAviso(`${v.consecutivo} revisada y enviada a Diego (Cultura y Desarrollo) para que revise las condiciones.`);
+    } catch (e) {
+      setErr(mensajeErrorFuncion(e, 'No pudimos enviar la solicitud a Diego.'));
+    } finally {
+      setProcesando(null);
+    }
+  }
+
   return (
     <div className="max-w-6xl mx-auto px-6 py-12 space-y-10">
       <EncabezadoPagina
@@ -224,7 +246,7 @@ export default function AprobacionAvalPage() {
         tono="brand"
         eyebrow="Paso 2 · GH / Coordinación"
         titulo="Aprobación de aval y condiciones"
-        descripcion="Revisa el aval firmado por Alejandro y las condiciones de cada solicitud. Apruébala o recházala con un motivo: la rechazada vuelve al líder para corregirla, con el mismo consecutivo. Solo después de aprobar pasa a perfilamiento."
+        descripcion="Revisa el aval firmado por Alejandro y las condiciones de cada solicitud. Las solicitudes nuevas de los líderes pasan primero por coordinación: a Diego le llega el correo cuando coordinación le da «Todo en orden». Apruébala o recházala con un motivo: la rechazada vuelve al líder para corregirla, con el mismo consecutivo. Solo después de aprobar pasa a perfilamiento."
       />
 
       {err && (
@@ -327,8 +349,10 @@ export default function AprobacionAvalPage() {
               vacante={v}
               procesando={procesando === v.id}
               puedeVerDetalle={puedeAbrirDetalle(v)}
+              puedeEnviarCultura={esCoordinacion}
               onAprobar={(n) => decidir(v, 'aprobar', n)}
               onRechazar={(n) => decidir(v, 'devolver', n)}
+              onEnviarCultura={() => enviarACultura(v)}
             />
           ))}
         </div>
@@ -515,20 +539,27 @@ function VacanteCardAprobacion({
   vacante,
   procesando,
   puedeVerDetalle,
+  puedeEnviarCultura,
   onAprobar,
   onRechazar,
+  onEnviarCultura,
 }: {
   vacante: VacanteDoc;
   procesando: boolean;
   puedeVerDetalle: boolean;
+  /** Coordinación / admin: revisan la solicitud antes de que le llegue a Diego. */
+  puedeEnviarCultura: boolean;
   onAprobar: (nota: string) => void;
   onRechazar: (motivo: string) => void;
+  onEnviarCultura: () => void;
 }) {
   const [nota, setNota] = useState('');
   const [mostrarRechazo, setMostrarRechazo] = useState(false);
   const [verOficial, setVerOficial] = useState(false);
   // Sin el aval obligatorio no se aprueba (reu 08-oct); el servidor también lo exige.
   const faltaAvalObligatorio = motivosAval(vacante).length > 0 && !vacante.aval_url;
+  // Pedido Karen 11-dic: espera la revisión de coordinación (Diego aún no la recibe).
+  const porRevisar = !!vacante.revision_coordinacion_pendiente;
 
   return (
     <Card padding="lg">
@@ -583,6 +614,25 @@ function VacanteCardAprobacion({
           )}
         </div>
       </div>
+
+      {/* Revisión de coordinación antes del correo a Diego (pedido Karen 11-dic). */}
+      {porRevisar ? (
+        <div className="mt-5 rounded-md border border-info-500/30 bg-info-50/40 p-4">
+          <p className="text-[12px] font-semibold text-info-700">Por revisar · Coordinación</p>
+          <p className="mt-1 text-[12.5px] text-text-body leading-[1.55]">
+            Diego todavía no ha recibido esta solicitud. Revísala y, si está en orden, dale{' '}
+            <span className="font-semibold">Todo en orden · enviar a Diego</span>: le llega el correo
+            para revisar las condiciones. Si algo falta, recházala para que el líder la corrija.
+          </p>
+        </div>
+      ) : (
+        vacante.revisada_coordinacion_en && (
+          <p className="mt-4 text-[11.5px] text-text-muted">
+            Revisada por {vacante.revisada_coordinacion_por_nombre || 'coordinación'} y enviada a Diego el{' '}
+            {formatearFecha(vacante.revisada_coordinacion_en.toDate())}.
+          </p>
+        )
+      )}
 
       {/* Corregida por el líder tras una devolución (reu 08-oct): motivo + qué cambió. */}
       {vacante.reenviada_en && (
@@ -648,7 +698,7 @@ function VacanteCardAprobacion({
             rows={2}
             className={inputClass}
           />
-          <div className="flex gap-2 justify-end">
+          <div className="flex gap-2 justify-end flex-wrap">
             <Button
               type="button"
               variant="destructive-secondary"
@@ -658,16 +708,41 @@ function VacanteCardAprobacion({
             >
               Rechazar
             </Button>
-            <Button
-              type="button"
-              variant="brand-primary"
-              onClick={() => onAprobar(nota)}
-              disabled={procesando || faltaAvalObligatorio}
-              loading={procesando}
-              icon={<Check size={13} strokeWidth={1.75} />}
-            >
-              {procesando ? 'Aprobando…' : 'Aprobar'}
-            </Button>
+            {porRevisar && puedeEnviarCultura ? (
+              <>
+                {/* Coordinación conserva su poder de aprobar sin pasar por Diego (oct-2026). */}
+                <Button
+                  type="button"
+                  variant="neutral-secondary"
+                  onClick={() => onAprobar(nota)}
+                  disabled={procesando || faltaAvalObligatorio}
+                  icon={<Check size={13} strokeWidth={1.75} />}
+                >
+                  Aprobar sin Diego
+                </Button>
+                <Button
+                  type="button"
+                  variant="brand-primary"
+                  onClick={onEnviarCultura}
+                  disabled={procesando}
+                  loading={procesando}
+                  icon={<Send size={13} strokeWidth={1.75} />}
+                >
+                  {procesando ? 'Enviando…' : 'Todo en orden · enviar a Diego'}
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="button"
+                variant="brand-primary"
+                onClick={() => onAprobar(nota)}
+                disabled={procesando || faltaAvalObligatorio}
+                loading={procesando}
+                icon={<Check size={13} strokeWidth={1.75} />}
+              >
+                {procesando ? 'Aprobando…' : 'Aprobar'}
+              </Button>
+            )}
           </div>
           {faltaAvalObligatorio && (
             <p className="text-right text-[11px] text-danger-700">
@@ -773,6 +848,7 @@ const TONO_REVISION: Partial<Record<TipoNovedadVacante, PillTono>> = {
   devolucion_gh: 'danger',
   reenvio_correccion: 'warning',
   aprobacion_gh: 'success',
+  revision_coordinacion: 'info',
 };
 
 /**

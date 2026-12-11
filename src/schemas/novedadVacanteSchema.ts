@@ -28,6 +28,9 @@ export const tipoNovedadVacante = z.enum([
   'devolucion_gh',       // GH devolvió la solicitud al líder para corregir
   'reenvio_correccion',  // el líder (o coordinación) corrigió y la reenvió a GH
   'aprobacion_gh',       // GH aprobó las condiciones
+  // Coordinación revisó la solicitud y la envió a Diego (callable
+  // enviarSolicitudACultura, pedido Karen 11-dic). Nunca el formulario.
+  'revision_coordinacion',
   // La persona contratada salió del proceso y la vacante se reabrió sola (trigger
   // onContratacionRevertida, incidente ET-MOS-1017 15-oct). Nunca el formulario.
   'reapertura',
@@ -45,6 +48,7 @@ export const TIPO_NOVEDAD_LABEL: Record<TipoNovedadVacante, string> = {
   devolucion_gh: 'Devuelta por GH',
   reenvio_correccion: 'Corregida y reenviada',
   aprobacion_gh: 'Aprobada por GH',
+  revision_coordinacion: 'Revisada por coordinación · enviada a Diego',
   reapertura: 'Reabierta: sin contratado',
 };
 
@@ -53,6 +57,7 @@ export const TIPOS_REVISION_GH: TipoNovedadVacante[] = [
   'devolucion_gh',
   'reenvio_correccion',
   'aprobacion_gh',
+  'revision_coordinacion',
 ];
 
 /** Orden en que se ofrecen los tipos en el formulario. */

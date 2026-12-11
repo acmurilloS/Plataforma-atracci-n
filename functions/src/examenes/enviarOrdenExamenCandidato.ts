@@ -191,7 +191,18 @@ export const enviarOrdenExamenCandidato = onCall(
       throw new HttpsError('internal', 'No se pudo enviar el correo. Reintenta en un momento.');
     }
 
-    await exRef.update({ orden_correo_candidato_en: FieldValue.serverTimestamp() });
+    // La orden queda «enviada» SOLO cuando el correo salió (incidente ET-MOS-1037,
+    // 10-dic: la pantalla la marcaba antes de llamar aquí, el llamado nunca llegó
+    // y la orden figuraba enviada sin que el correo saliera). No retrocede un
+    // examen que ya va más adelante (resultado, decisión).
+    const estadoActual = String(ex.estado ?? '');
+    await exRef.update({
+      orden_correo_candidato_en: FieldValue.serverTimestamp(),
+      enviada_al_candidato_en: FieldValue.serverTimestamp(),
+      ...(estadoActual === 'solicitada' || estadoActual === 'enviada' ? { estado: 'enviada' } : {}),
+      actualizado_en: FieldValue.serverTimestamp(),
+      actualizado_por: req.auth.uid,
+    });
     await db.collection('eventos').add({
       tipo: 'orden_examen_enviada_candidato',
       examen_id: examenId,

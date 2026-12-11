@@ -5,6 +5,7 @@ import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { db } from '../utils/admin';
 import { avisarCondicionesCultura } from './avisarCondicionesCultura';
 import { avisarNuevaVacante } from './avisarNuevaVacante';
+import { avisarSolicitudPorRevisar, rolDeUsuario, ROLES_COORDINACION } from './revisionCoordinacion';
 
 // Necesarios para que el aviso a Cultura y Desarrollo (Diego) salga por Gmail.
 const GMAIL_USER = defineSecret('GMAIL_USER');
@@ -118,14 +119,36 @@ export const onVacanteCreate = onDocumentCreated(
       // formada. Va en su propio try/catch: un fallo de correo no debe tumbar el
       // trigger. avisarCondicionesCultura re-lee la vacante, así el correo ya
       // incluye el consecutivo recién puesto.
-      try {
-        const r = await avisarCondicionesCultura(snap.id);
-        logger.info('onVacanteCreate · aviso a cultura', { vacante_id: snap.id, estado: r.estado });
-      } catch (e) {
-        logger.error('onVacanteCreate · error avisando a cultura', {
-          vacante_id: snap.id,
-          msg: e instanceof Error ? e.message : String(e),
-        });
+      // Pedido Karen 11-dic: si la radicó un líder (o GH), primero la revisa
+      // coordinación y el correo a Diego sale con «Todo en orden · enviar a
+      // Diego» (callable enviarSolicitudACultura). Si la creó coordinación o
+      // admin, ya está revisada y sale directo, como antes.
+      const creadorRol = await rolDeUsuario(String(data.creado_por ?? ''));
+      if (ROLES_COORDINACION.includes(creadorRol)) {
+        try {
+          const r = await avisarCondicionesCultura(snap.id);
+          logger.info('onVacanteCreate · aviso a cultura', { vacante_id: snap.id, estado: r.estado });
+        } catch (e) {
+          logger.error('onVacanteCreate · error avisando a cultura', {
+            vacante_id: snap.id,
+            msg: e instanceof Error ? e.message : String(e),
+          });
+        }
+      } else {
+        try {
+          await snap.ref.update({ revision_coordinacion_pendiente: true });
+          const avisados = await avisarSolicitudPorRevisar(snap.id);
+          logger.info('onVacanteCreate · por revisar de coordinación', {
+            vacante_id: snap.id,
+            creador_rol: creadorRol,
+            avisados,
+          });
+        } catch (e) {
+          logger.error('onVacanteCreate · error dejando la solicitud para revisión de coordinación', {
+            vacante_id: snap.id,
+            msg: e instanceof Error ? e.message : String(e),
+          });
+        }
       }
 
       // Aviso a Andrea (acmurillo@) de cada vacante nueva, salvo cargos técnicos

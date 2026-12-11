@@ -264,6 +264,16 @@ export interface VacanteDoc extends Omit<VacanteInput, 'fecha_entrevista_propues
   correo_cultura_error?: string | null;
   correo_cultura_error_en?: Timestamp | null;
   /**
+   * Revisión de coordinación ANTES del correo a Diego (pedido Karen 11-dic). true
+   * mientras coordinación no le dé «Todo en orden · enviar a Diego» a una
+   * solicitud que radicó un líder; mientras tanto no aparece en la bandeja de GH.
+   * Lo escriben onVacanteCreate y las callables (Admin SDK), nunca el cliente.
+   */
+  revision_coordinacion_pendiente?: boolean;
+  revisada_coordinacion_en?: Timestamp | null;
+  revisada_coordinacion_por?: string | null;
+  revisada_coordinacion_por_nombre?: string | null;
+  /**
    * Módulo SENA: la vacante es una SOLICITUD DE APRENDIZ. Opcional (las vacantes
    * viejas no lo tienen). Las listas/tableros generales de Atracción NO muestran
    * estas vacantes (viven en la pestaña SENA): filtrar en cliente con

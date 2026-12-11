@@ -35,6 +35,7 @@ const TIPO_TONO: Record<TipoNovedadVacante, PillTono> = {
   devolucion_gh: 'danger',
   reenvio_correccion: 'warning',
   aprobacion_gh: 'success',
+  revision_coordinacion: 'info',
   reapertura: 'warning',
 };
 
