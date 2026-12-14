@@ -130,8 +130,8 @@ export function normalizarCambios(c: Record<string, unknown>): Record<string, un
       throw new ErrorValidacion('Tipo de comisión inválido.');
     }
     const hay = tipo !== null && tipo !== 'ninguna';
-    const base = texto(c.comision_base, 600, 'Comisión (presupuesto/indicadores)');
-    const medicion = texto(c.comision_medicion, 600, 'Comisión (cómo se mide)');
+    const base = texto(c.comision_base, 3000, 'Comisión (presupuesto/indicadores)');
+    const medicion = texto(c.comision_medicion, 3000, 'Comisión (cómo se mide)');
     if (hay && (!base || !medicion)) {
       throw new ErrorValidacion(
         'Para la comisión indica cuál presupuesto o indicadores aplican y cómo se mide.',

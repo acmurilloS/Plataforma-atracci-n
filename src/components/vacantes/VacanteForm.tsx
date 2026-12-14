@@ -872,6 +872,7 @@ export function VacanteForm() {
                         : 'Cuál presupuesto y cuáles indicadores'
                   }?`}
                   requerido
+                  error={errors.comision_base?.message}
                 >
                   <textarea
                     {...register('comision_base')}
@@ -884,7 +885,7 @@ export function VacanteForm() {
                     className={textareaClass}
                   />
                 </Campo>
-                <Campo label="¿Cómo se mide y se paga?" requerido>
+                <Campo label="¿Cómo se mide y se paga?" requerido error={errors.comision_medicion?.message}>
                   <textarea
                     {...register('comision_medicion')}
                     rows={3}

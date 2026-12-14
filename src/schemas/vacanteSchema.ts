@@ -64,8 +64,8 @@ export const vacanteInputSchema = z.object({
    * Ver src/utils/comisiones.ts.
    */
   comision_tipo: z.enum(['ninguna', 'presupuesto', 'indicadores', 'mixta']).nullable().default(null),
-  comision_base: z.string().max(600).default(''),
-  comision_medicion: z.string().max(600).default(''),
+  comision_base: z.string().max(3000, 'Máximo 3.000 caracteres.').default(''),
+  comision_medicion: z.string().max(3000, 'Máximo 3.000 caracteres: resume la tabla o deja solo los rangos.').default(''),
   comision_aplica_bolsa: z.boolean().default(false),
   comision_bolsa_detalle: z.string().max(300).default(''),
   rodamiento: z.boolean().default(false),
