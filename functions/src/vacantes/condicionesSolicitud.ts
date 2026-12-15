@@ -130,8 +130,8 @@ export function normalizarCambios(c: Record<string, unknown>): Record<string, un
       throw new ErrorValidacion('Tipo de comisión inválido.');
     }
     const hay = tipo !== null && tipo !== 'ninguna';
-    const base = texto(c.comision_base, 3000, 'Comisión (presupuesto/indicadores)');
-    const medicion = texto(c.comision_medicion, 3000, 'Comisión (cómo se mide)');
+    const base = texto(c.comision_base, Number.POSITIVE_INFINITY, 'Comisión (presupuesto/indicadores)');
+    const medicion = texto(c.comision_medicion, Number.POSITIVE_INFINITY, 'Comisión (cómo se mide)');
     if (hay && (!base || !medicion)) {
       throw new ErrorValidacion(
         'Para la comisión indica cuál presupuesto o indicadores aplican y cómo se mide.',
@@ -142,7 +142,7 @@ export function normalizarCambios(c: Record<string, unknown>): Record<string, un
     out.comision_base = hay ? base : '';
     out.comision_medicion = hay ? medicion : '';
     out.comision_aplica_bolsa = bolsa;
-    out.comision_bolsa_detalle = bolsa ? texto(c.comision_bolsa_detalle, 300, 'Detalle de la bolsa') : '';
+    out.comision_bolsa_detalle = bolsa ? texto(c.comision_bolsa_detalle, Number.POSITIVE_INFINITY, 'Detalle de la bolsa') : '';
     // Sin comisión el concepto no aplica; sin clasificar (vacante vieja) se conserva.
     out.comisiones_texto = tipo === 'ninguna' ? '' : texto(c.comisiones_texto, 1500, 'Concepto de la comisión');
   }
