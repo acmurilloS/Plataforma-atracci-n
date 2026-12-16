@@ -39,6 +39,8 @@ import { useFestivosTodos } from '../hooks/useCatalogos';
 import { useResumenesVacantes } from '../hooks/useResumenesVacantes';
 import { functions, db } from '../lib/firebase';
 import { formatearFecha } from '../utils/fechas';
+import { format as formatoFecha } from 'date-fns';
+import { es as localeEs } from 'date-fns/locale';
 import { tieneRodamiento } from '../utils/rodamiento';
 import { motivosAval, textoMotivoAval } from '../utils/avalSolicitud';
 import {
@@ -809,6 +811,15 @@ function AsignacionAnalista({ vac }: { vac: VacanteDoc }) {
   const [fechaAct, setFechaAct] = useState(actInicial ? actInicial.toISOString().slice(0, 10) : '');
   const [guardandoFecha, setGuardandoFecha] = useState(false);
   const [msgFecha, setMsgFecha] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
+  // ET-MOS-1039 (16-dic): pusieron 11/12 y quedó 12 de noviembre (día y mes al revés), y
+  // el proceso nuevo sumó un mes al indicador. La fecha se muestra en palabras y, si cae
+  // antes de la creación de la solicitud, hay que confirmarlo (o usar la sugerida).
+  const [confirmaAntes, setConfirmaAntes] = useState(false);
+  const creadaDia = vac.creado_en?.toDate?.() ? formatearFecha(vac.creado_en.toDate(), 'yyyy-MM-dd') : '';
+  const fechaGuardada = actInicial ? actInicial.toISOString().slice(0, 10) : '';
+  const antesDeCreacion = !!fechaAct && !!creadaDia && fechaAct < creadaDia;
+  const requiereConfirmar = antesDeCreacion && fechaAct !== fechaGuardada;
+  const sugerida = antesDeCreacion ? fechaConDiaMesInvertidos(fechaAct, creadaDia) : null;
 
   async function guardarFechaActivacion() {
     setGuardandoFecha(true);
@@ -875,6 +886,7 @@ function AsignacionAnalista({ vac }: { vac: VacanteDoc }) {
                 value={fechaAct}
                 onChange={(e) => {
                   setFechaAct(e.target.value);
+                  setConfirmaAntes(false);
                   setMsgFecha(null);
                 }}
                 className="rounded-brand-input border border-slate-300 px-2.5 py-1.5 text-[12px] text-text-strong focus:outline-none focus:border-brand-500"
@@ -883,7 +895,7 @@ function AsignacionAnalista({ vac }: { vac: VacanteDoc }) {
                 variant="neutral-secondary"
                 onClick={guardarFechaActivacion}
                 loading={guardandoFecha}
-                disabled={guardandoFecha}
+                disabled={guardandoFecha || (requiereConfirmar && !confirmaAntes)}
               >
                 Guardar
               </Button>
@@ -895,9 +907,49 @@ function AsignacionAnalista({ vac }: { vac: VacanteDoc }) {
                 </span>
               )}
             </div>
+            {fechaAct && (
+              <p className="text-[11.5px] text-text-body">
+                Los días del proceso se contarán desde el{' '}
+                <span className="font-semibold">{fechaEnPalabras(fechaAct)}</span>.
+              </p>
+            )}
+            {antesDeCreacion && (
+              <div className="rounded-md border border-warning-500/40 bg-warning-50/60 p-3 space-y-2">
+                <p className="text-[12px] text-warning-700 leading-[1.5]">
+                  Esta fecha es <span className="font-semibold">anterior a la creación de la solicitud</span>{' '}
+                  ({fechaEnPalabras(creadaDia)}). Úsala solo si el proceso de verdad empezó antes, por
+                  ejemplo uno que venía de la base anterior: la vacante cuenta como proceso migrado y
+                  esos días suman en el indicador.
+                </p>
+                {sugerida && (
+                  <Button
+                    variant="neutral-secondary"
+                    onClick={() => {
+                      setFechaAct(sugerida);
+                      setConfirmaAntes(false);
+                      setMsgFecha(null);
+                    }}
+                  >
+                    ¿Era el {fechaEnPalabras(sugerida)}? Usar esa fecha
+                  </Button>
+                )}
+                {requiereConfirmar && (
+                  <label className="flex items-start gap-2 text-[12px] text-text-strong cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={confirmaAntes}
+                      onChange={(e) => setConfirmaAntes(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-300"
+                    />
+                    Sí, el proceso empezó antes de crearse en la plataforma.
+                  </label>
+                )}
+              </div>
+            )}
             <p className="text-[11px] text-text-subtle">
-              Para procesos viejos migrados: fija el inicio REAL del proceso. Los días del proceso se
-              cuentan desde aquí (si la dejas vacía, se usa la fecha de creación en el aplicativo).
+              Solo para procesos que empezaron antes de crearse en la plataforma (por ejemplo, los
+              migrados de la base anterior): fija el inicio REAL del proceso. En una solicitud nueva
+              déjala vacía: los días se cuentan desde la fecha de creación.
             </p>
           </div>
         )}
@@ -930,6 +982,25 @@ function AsignacionAnalista({ vac }: { vac: VacanteDoc }) {
       </Card>
     </section>
   );
+}
+
+/** '2026-11-12' → 'jueves 12 de noviembre de 2026', para que no se confundan día y mes. */
+function fechaEnPalabras(ymd: string): string {
+  const d = new Date(`${ymd}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? ymd : formatoFecha(d, "EEEE d 'de' MMMM 'de' yyyy", { locale: localeEs });
+}
+
+/**
+ * Si al invertir día y mes queda una fecha válida en o después de `desde`, la devuelve
+ * (yyyy-MM-dd): el error típico de escribir 11/12 en un campo que espera mes/día.
+ */
+function fechaConDiaMesInvertidos(ymd: string, desde: string): string | null {
+  const [y, m, d] = ymd.split('-');
+  if (!y || !m || !d || m === d || Number(d) > 12) return null;
+  const invertida = `${y}-${d}-${m}`;
+  const dt = new Date(`${invertida}T12:00:00`);
+  if (Number.isNaN(dt.getTime()) || formatoFecha(dt, 'yyyy-MM-dd') !== invertida) return null;
+  return invertida >= desde ? invertida : null;
 }
 
 function SectionEyebrow({
